@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b1a2e">
+<title>Распределитель рейда</title>
+<style>
+  :root {
+    --bg: #0b1a2e;
+    --panel: #10233c;
+    --input-bg: #f4f6f8;
+    --input-text: #111;
+    --btn-blue: #2f6fd6;
+    --btn-grey: #5a6570;
+    --btn-red: #c0392b;
+    --text: #e8eef5;
+    --muted: #8fa3bd;
+    --accent: #7ec8ff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 16px;
+  }
+  .app {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 12px 12px 24px;
+  }
+  h1 {
+    font-size: 18px;
+    margin: 4px 0 10px;
+    font-weight: 600;
+    color: #fff;
+  }
+  label {
+    display: block;
+    font-size: 14px;
+    color: var(--muted);
+    margin: 10px 0 4px;
+  }
+  textarea, input[type="number"] {
+    width: 100%;
+    background: var(--input-bg);
+    color: var(--input-text);
+    border: none;
+    border-radius: 8px;
+    padding: 10px;
+    font-size: 15px;
+    font-family: inherit;
+    outline: none;
+  }
+  textarea {
+    resize: vertical;
+    min-height: 90px;
+    line-height: 1.35;
+  }
+  textarea.base { min-height: 170px; }
+  .row {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .row > * { flex: 1; }
+  .btn {
+    border: none;
+    border-radius: 8px;
+    padding: 12px 10px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #fff;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .btn:active { opacity: .75; }
+  .btn-blue { background: var(--btn-blue); }
+  .btn-grey { background: var(--btn-grey); }
+  .btn-red { background: var(--btn-red); }
+  .status {
+    font-size: 13px;
+    margin-top: 6px;
+    color: var(--accent);
+  }
+  .status.error { color: #ff6b6b; }
+  .settings {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .settings .field { flex: 1; }
+  .settings label { margin-top: 0; }
+  .result {
+    margin-top: 12px;
+    background: var(--panel);
+    border-radius: 8px;
+    padding: 8px;
+    min-height: 80px;
+    max-height: 45vh;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .result .time { color: var(--accent); }
+  .result .warn { color: #ffb347; }
+  .result .err { color: #ff6b6b; }
+  .hint {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <h1>Распределитель рейда</h1>
+
+  <label for="base">База («ник число», каждая строка — новый игрок):</label>
+  <textarea id="base" class="base" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+  <div id="baseStatus" class="status">В базе: 0</div>
+  <div class="row">
+    <button class="btn btn-grey" id="btnExample">Загрузить пример</button>
+    <button class="btn btn-blue" id="btnSaveBase">В базу</button>
+  </div>
+
+  <label for="names">Ники для распределения (только ники, каждый с новой строки):</label>
+  <textarea id="names" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+
+  <div class="settings">
+    <div class="field">
+      <label for="groups">Групп:</label>
+      <input id="groups" type="number" min="1" value="8">
+    </div>
+    <div class="field">
+      <label for="step">Шаг (сек):</label>
+      <input id="step" type="number" min="1" value="30">
+    </div>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <button class="btn btn-blue" id="btnDistribute">Распределить</button>
+    <button class="btn btn-grey" id="btnCopy">Скопировать</button>
+    <button class="btn btn-grey" id="btnReset">Сбросить</button>
+  </div>
+
+  <div id="result" class="result" aria-live="polite"></div>
+  <div class="hint">Совет: «Скопировать» копирует только блоки групп (без служебных сообщений).</div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const LS_BASE = 'raid_distributor_base_v1';
+  const START_TIME = 30 * 60;
+  const SIMILAR_CUTOFF = 0.6;
+  const SIMILAR_LIMIT = 3;
+
+  const EXAMPLE_DB = `Арес 1
+_Ислам_ 1
+LastKing92 1
+Goneri 1
+Smile_Butcher 1
+SEVAS I 1
+Boogeyman_1 1
+Ekat96 1
+Ascer 1
+ЅНАЅΗΨСНΘЃ 1
+VLVT 1
+Bart Simpson 1
+Sammer 1
+DIMKA 1
+pickle 1
+BURATINO 1
+hame 2
+Афина 2
+WerT 2
+Миа 2
+T90 2
+HarleyDavidson 2
+KENT 2
+trogalsebya 2
+ЮбочкаИзПлюша 2
+_Raijin_ 2
+eva 2
+Skript 2
+Alex211 2
+PSIh 2
+BeRsErK 2
+Золотой 2
+Хулиган! 3
+Палыч 3
+НатаНа 3
+ANDREY 3
+Олюшка 3
+Milady 3
+Balthazar 3
+Funting Rabbit 3
+Арбузик 3
+69 3
+lexxvil 3
+°Афродита° 3
+Евпатий Коловрат 3
+ice 3
+DreamSoul_яїя~ 3
+!Crazy!/Cobra! 4
+Владислав Сайф 4
+Ток 4
+ВЕДЬМЫ 4
+Ноль 4
+Rem 4
+АМБРОЗ БИРС 4
+шницель 4
+jafar2109 4
+Кара 4
+Гав! 4
+Хорунжий 4
+Magic 4
+Ksu 4
+LADY 4
+Lunar Wolf 5
+Skorpion 5
+ЛордSSS 5
+Lolita 5
+Anastasiz 5
+Angelok 5
+Ирбис 5
+КрошкаСмит СП 5
+Sawulka 5
+Evgeniy87 5
+Доза Счастья 5
+Гризли 5
+NinjaCat 5
+Весна_ 5
+ЛЕШИЙ 5
+Фиц 6
+Катюша 6
+Evangelion 6
+Z L O Y 01 6
+BORZIY 6
+вредитель 6
+daikiri 6
+Enemie1 6
+Морриган 6
+RomaPit 6
+Sy4kaKraШena 6
+Эльза 6
+Бонни 6
+MaryChe 6
+GERKULES 6
+Ирина 6
+Viiiik_ks 6
+Igorek22 6
+СОВА_НЕ_DYPA 5
+Ksuෆ 3
+Mult1k_ 2
+Poliina 6
+Valesios 3
+Dame Dee 2
+Бу4а 3
+levi 3
+Туня 4
+Ada 6
+АлёнаВи 6
+SnowKiss 6
+Мисаки 5
+Reyzel 5`;
+
+  const $ = (id) => document.getElementById(id);
+  const elBase = $('base');
+  const elNames = $('names');
+  const elGroups = $('groups');
+  const elStep = $('step');
+  const elResult = $('result');
+  const elStatus = $('baseStatus');
+
+  let players = {};
+  let lastResultLines = [];
+
+  function loadBase() {
+    try {
+      const raw = localStorage.getItem(LS_BASE);
+      if (!raw) return {};
+      const data = JSON.parse(raw);
+      if (data && typeof data === 'object') {
+        const out = {};
+        for (const k of Object.keys(data)) out[String(k)] = String(data[k]);
+        return out;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function saveBase() {
+    try {
+      localStorage.setItem(LS_BASE, JSON.stringify(players));
+    } catch (e) {}
+  }
+
+  function playersToText(p) {
+    return Object.keys(p).map(k => `${k} ${p[k]}`).join('\n');
+  }
+
+  function parseBaseText(text) {
+    const parsed = {};
+    const errors = [];
+    for (const rawLine of text.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      const cut = Math.max(line.lastIndexOf(' '), line.lastIndexOf('\t'));
+      if (cut <= 0) {
+        errors.push([line, 'нужен формат «Ник число»']);
+        continue;
+      }
+      const name = line.slice(0, cut).trim();
+      const num = line.slice(cut + 1).trim();
+      if (!name || !num) {
+        errors.push([line, 'нужен формат «Ник число»']);
+        continue;
+      }
+      parsed[name] = num;
+    }
+    return { parsed, errors };
+  }
+
+  function updateStatus(count, errCount) {
+    if (errCount) {
+      elStatus.textContent = `В базе: ${count}, ошибок: ${errCount}`;
+      elStatus.className = 'status error';
+    } else {
+      elStatus.textContent = `В базе: ${count}`;
+      elStatus.className = 'status';
+    }
+  }
+
+  function formatTime(s) {
+    if (s < 0) s = 0;
+    const m = Math.floor(s / 60);
+    const sec = s % 60;
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  }
+
+  function shuffle(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    const m = a.length, n = b.length;
+    if (m === 0) return n;
+    if (n === 0) return m;
+    let prev = new Array(n + 1);
+    let cur = new Array(n + 1);
+    for (let j = 0; j <= n; j++) prev[j] = j;
+    for (let i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      }
+      [prev, cur] = [cur, prev];
+    }
+    return prev[n];
+  }
+
+  function similarity(a, b) {
+    const maxLen = Math.max(a.length, b.length);
+    if (maxLen === 0) return 1;
+    return 1 - levenshtein(a, b) / maxLen;
+  }
+
+  function findSimilar(name, candidates, limit, cutoff) {
+    limit = limit || SIMILAR_LIMIT;
+    cutoff = cutoff || SIMILAR_CUTOFF;
+    if (!candidates || candidates.length === 0) return [];
+
+    const lowerMap = {};
+    for (const c of candidates) lowerMap[c.toLowerCase()] = c;
+
+    const low = name.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(lowerMap, low)) {
+      return [lowerMap[low]];
+    }
+
+    const scored = [];
+    for (const c of candidates) {
+      const s = similarity(low, c.toLowerCase());
+      if (s >= cutoff) scored.push([c, s]);
+    }
+    scored.sort((a, b) => b[1] - a[1]);
+    return scored.slice(0, limit).map(x => x[0]);
+  }
+
+  function clearResult() {
+    elResult.innerHTML = '';
+    lastResultLines = [];
+  }
+
+  function addLine(text, timeStr, isResult, cls) {
+    const div = document.createElement('div');
+    if (cls) div.className = cls;
+    if (timeStr) {
+      const t = document.createElement('span');
+      t.className = 'time';
+      t.textContent = timeStr;
+      div.appendChild(t);
+      div.appendChild(document.createTextNode(' '));
+    }
+    div.appendChild(document.createTextNode(text));
+    elResult.appendChild(div);
+    if (isResult) {
+      lastResultLines.push(timeStr ? `${timeStr} ${text}` : text);
+    }
+  }
+
+  function loadExample() {
+    elBase.value = EXAMPLE_DB;
+    const { parsed, errors } = parseBaseText(elBase.value);
+    players = parsed;
+    saveBase();
+    updateStatus(Object.keys(parsed).length, errors.length);
+    clearResult();
+    addLine(`Загружен пример. В базе: ${Object.keys(parsed).length} игроков`, null, false);
+  }
+
+  function updateBase() {
+    clearResult();
+    const { parsed, errors } = parseBaseText(elBase.value);
+    for (const [line, reason] of errors) {
+      addLine(`Не распознано: «${line}» (${reason})`, null, false, 'err');
+    }
+    players = parsed;
+    saveBase();
+    updateStatus(Object.keys(parsed).length, 0);
+    addLine(`Готово. В базе: ${Object.keys(parsed).length} игроков`, null, false);
+  }
+
+  function distribute() {
+    clearResult();
+
+    let base = players;
+    if (Object.keys(base).length === 0) {
+      const { parsed } = parseBaseText(elBase.value);
+      base = parsed;
+      if (Object.keys(base).length > 0) {
+        players = base;
+        saveBase();
+      }
+    }
+
+    const lines = elNames.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    if (lines.length === 0) {
+      addLine('Введите ники', null, false, 'warn');
+      return;
+    }
+
+    const data = [];
+    const unknown = [];
+    for (const name of lines) {
+      if (Object.prototype.hasOwnProperty.call(base, name)) {
+        data.push([name, String(base[name])]);
+      } else {
+        unknown.push(name);
+      }
+    }
+
+    const seenUnknown = new Set();
+    const unknownUnique = [];
+    for (const u of unknown) {
+      if (!seenUnknown.has(u)) {
+        seenUnknown.add(u);
+        unknownUnique.push(u);
+      }
+    }
+
+    if (unknownUnique.length > 0) {
+      const candidates = Object.keys(base);
+      for (const name of unknownUnique) {
+        const similar = findSimilar(name, candidates);
+        if (similar.length > 0) {
+          addLine(`Нет в базе: «${name}» — возможно: ${similar.join(', ')}`, null, false, 'warn');
+        } else {
+          addLine(`Нет в базе: «${name}»`, null, false, 'warn');
+        }
+      }
+    }
+
+    if (data.length === 0) {
+      addLine('Нет распознанных ников. Заполните базу и нажмите «В базу».', null, false, 'err');
+      return;
+    }
+
+    let nGroups, step;
+    try {
+      nGroups = Math.max(1, parseInt(elGroups.value, 10) || 8);
+      step = Math.max(1, parseInt(elStep.value, 10) || 30);
+    } catch (e) {
+      addLine('Ошибка: Группы и Шаг должны быть целыми числами', null, false, 'err');
+      return;
+    }
+
+    if (nGroups > data.length) {
+      addLine('Групп не может быть больше, чем ников', null, false, 'err');
+      return;
+    }
+
+    const ones = data.filter(d => d[1] === '1');
+    const twos = data.filter(d => d[1] === '2');
+    const rest = data.filter(d => d[1] !== '1' && d[1] !== '2');
+    shuffle(rest);
+
+    const groups = [];
+    for (let i = 0; i < nGroups; i++) groups.push([]);
+    const nStrong = Math.max(1, nGroups - 3);
+
+    const strong = ones.concat(twos);
+    shuffle(strong);
+    for (const d of strong) {
+      let best = 0;
+      for (let j = 1; j < nStrong; j++) {
+        if (groups[j].length < groups[best].length) best = j;
+      }
+      groups[best].push(d);
+    }
+
+    for (const d of rest) {
+      let best = 0;
+      for (let j = 1; j < nGroups; j++) {
+        if (groups[j].length < groups[best].length) best = j;
+      }
+      groups[best].push(d);
+    }
+
+    const empty = [];
+    for (let i = 0; i < groups.length; i++) {
+      if (groups[i].length === 0) empty.push(i + 1);
+    }
+    if (empty.length > 0) {
+      addLine('Внимание: ников без 1 и 2 не хватило для групп: ' + empty.join(', '), null, false, 'warn');
+    }
+
+    for (let i = 0; i < groups.length; i++) {
+      const t = formatTime(START_TIME - i * step);
+      const names = groups[i].map(x => x[0]).join(', ');
+      addLine(`Группа ${i + 1} (${groups[i].length} чел.): ${names}`, t, true);
+    }
+  }
+
+  function copyResult() {
+    if (lastResultLines.length === 0) {
+      addLine('Нечего копировать — сначала распределите', null, false, 'warn');
+      return;
+    }
+    const text = lastResultLines.join('\n');
+    const done = () => addLine('Скопировано в буфер', null, false);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, done) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try {
+      document.execCommand('copy');
+      done();
+    } catch (e) {
+      addLine('Не удалось скопировать', null, false, 'err');
+    }
+    document.body.removeChild(ta);
+  }
+
+  function resetAll() {
+    elBase.value = '';
+    elNames.value = '';
+    elGroups.value = '8';
+    elStep.value = '30';
+    clearResult();
+    players = {};
+    saveBase();
+    updateStatus(0, 0);
+  }
+
+  function init() {
+    players = loadBase();
+    if (Object.keys(players).length > 0) {
+      elBase.value = playersToText(players);
+    }
+    updateStatus(Object.keys(players).length, 0);
+
+    let timer = null;
+    elBase.addEventListener('input', () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        const { parsed, errors } = parseBaseText(elBase.value);
+        players = parsed;
+        saveBase();
+        updateStatus(Object.keys(parsed).length, errors.length);
+      }, 500);
+    });
+
+    $('btnExample').addEventListener('click', loadExample);
+    $('btnSaveBase').addEventListener('click', updateBase);
+    $('btnDistribute').addEventListener('click', distribute);
+    $('btnCopy').addEventListener('click', copyResult);
+    $('btnReset').addEventListener('click', resetAll);
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();
+</script>
+</body>
+</html>
