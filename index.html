@@ -97,6 +97,18 @@
   .btn-blue { background: var(--btn-blue); }
   .btn-grey { background: var(--btn-grey); }
   .btn-red { background: var(--btn-red); }
+  .small-row {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .small-row > * { flex: 1; }
+  .btn-small {
+    padding: 8px 6px;
+    font-size: 12px;
+    border-radius: 6px;
+    font-weight: 500;
+  }
   .status {
     font-size: 13px;
     margin-top: 6px;
@@ -116,11 +128,10 @@
     border-radius: 8px;
     padding: 8px;
     min-height: 80px;
-    max-height: 45vh;
+    max-height: 55vh;
     overflow-y: auto;
     font-size: 14px;
     line-height: 1.45;
-    white-space: pre-wrap;
     word-break: break-word;
   }
   .result .time { color: var(--accent); }
@@ -137,6 +148,60 @@
     font-size: 12px;
     color: var(--muted);
     margin-top: 8px;
+  }
+
+  /* Группы с перетаскиванием */
+  .group {
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(126,200,255,0.15);
+    border-radius: 8px;
+    padding: 8px;
+    margin-bottom: 8px;
+  }
+  .group-head {
+    font-size: 13px;
+    color: var(--accent);
+    margin-bottom: 6px;
+  }
+  .group-head .count { color: var(--muted); }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 32px;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: #1d3a5c;
+    color: var(--text);
+    padding: 5px 6px 5px 9px;
+    border-radius: 16px;
+    font-size: 13px;
+    cursor: grab;
+    user-select: none;
+    border: 1px solid rgba(126,200,255,0.25);
+  }
+  .chip:active { cursor: grabbing; opacity: .8; }
+  .chip.dragging { opacity: .4; }
+  .chip .remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: rgba(255,255,255,0.12);
+    color: #ff9d9d;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .chip .remove:active { background: rgba(255,80,80,0.4); }
+  .group.drag-over {
+    border-color: var(--accent);
+    background: rgba(126,200,255,0.1);
   }
 
   /* Модальное окно инструкции */
@@ -224,6 +289,49 @@
     color: var(--muted);
     margin-top: 6px;
   }
+
+  /* Контактный блок */
+  .contact {
+    margin-top: 16px;
+    padding: 12px 10px;
+    text-align: center;
+    border-radius: 10px;
+    background: rgba(126, 200, 255, 0.06);
+    border: 1px solid rgba(126, 200, 255, 0.15);
+  }
+  .contact-title {
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .contact-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .contact-name {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 1px;
+  }
+  .contact-id {
+    font-size: 12px;
+    color: var(--accent);
+    background: rgba(126,200,255,0.12);
+    padding: 2px 8px;
+    border-radius: 10px;
+    letter-spacing: .5px;
+  }
+  .contact-extra {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 2px;
+  }
 </style>
 </head>
 <body>
@@ -244,7 +352,7 @@
   <textarea id="base" class="base" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
   <div id="baseStatus" class="status">В базе: 0</div>
   <div class="row">
-    <button class="btn btn-grey" id="btnExample">Загрузить пример</button>
+    <button class="btn btn-grey" id="btnExample">Загрузить базу</button>
     <button class="btn btn-blue" id="btnSaveBase">В базу</button>
   </div>
 
@@ -268,8 +376,22 @@
     <button class="btn btn-grey" id="btnReset">Сбросить</button>
   </div>
 
+  <div class="small-row">
+    <button class="btn btn-grey btn-small" id="btnUndoRemove">Отменить удаление</button>
+    <button class="btn btn-grey btn-small" id="btnRestoreAll">Вернуть всех</button>
+  </div>
+
   <div id="result" class="result" aria-live="polite"></div>
-  <div class="hint">Совет: «Скопировать» копирует только блоки групп (без служебных сообщений).</div>
+  <div class="hint">Совет: ники можно перетаскивать между группами, а крестик ✕ удаляет ник. «Скопировать» копирует только блоки групп.</div>
+
+  <div class="contact">
+    <div class="contact-title">Вопросы по адаптации под ваш альянс</div>
+    <div class="contact-row">
+      <div class="contact-name">[INF] Гризли</div>
+      <div class="contact-id">ID 36603638</div>
+    </div>
+    <div class="contact-extra">104 гос</div>
+  </div>
 </div>
 
 <div class="modal-overlay" id="helpOverlay">
@@ -282,7 +404,7 @@
     <h3>2. Заполнение базы</h3>
     <p>База — список игроков с категориями (число от 1 до 6). Формат строки: <code>Ник число</code> (между ником и числом — пробел).</p>
     <ul>
-      <li><b>«Загрузить пример»</b> — подставит готовую базу (≈110 игроков). Нажмите <b>«В базу»</b>, чтобы сохранить.</li>
+      <li><b>«Загрузить базу»</b> — подставит готовую базу (≈110 игроков). Нажмите <b>«В базу»</b>, чтобы сохранить.</li>
       <li><b>Вручную</b> — вставьте список в поле «База». Программа сама распознает и сохранит его через 0,5 сек (или нажмите <b>«В базу»</b>).</li>
     </ul>
     <p>Под полем базы показывается счётчик: <code>В базе: N</code>. Если строка не распознана — появится сообщение об ошибке.</p>
@@ -305,10 +427,14 @@
     </ul>
     <p>Если подходящего варианта нет — ник просто пропускается, а в предупреждении остаётся сообщение.</p>
 
-    <h3>5. Копирование результата</h3>
+    <h3>5. Ручная правка результата</h3>
+    <p>Ники внутри групп можно <b>перетаскивать</b> между группами (захватить и перенести). Крестик <b>✕</b> на чипе удаляет ник из распределения. Счётчики групп и результат для копирования обновляются автоматически.</p>
+    <p>Кнопки <b>«Отменить удаление»</b> и <b>«Вернуть всех»</b> помогают откатить правки.</p>
+
+    <h3>6. Копирование результата</h3>
     <p>Нажмите <b>«Скопировать»</b> — в буфер обмена попадёт только блок групп (без служебных предупреждений). Удобно вставлять в чат.</p>
 
-    <h3>6. Сброс</h3>
+    <h3>7. Сброс</h3>
     <p><b>«Сбросить»</b> очищает все поля, базу и результат. Используйте, если нужно начать с нуля.</p>
 
     <h3>Частые вопросы</h3>
@@ -460,6 +586,9 @@ Skorpion 5
 
   let players = {};
   let lastResultLines = [];
+  let currentGroups = [];
+  let originalGroups = [];
+  let removedStack = [];
 
   function openHelp() {
     helpOverlay.classList.add('open');
@@ -595,6 +724,9 @@ Skorpion 5
   function clearResult() {
     elResult.innerHTML = '';
     lastResultLines = [];
+    currentGroups = [];
+    originalGroups = [];
+    removedStack = [];
   }
 
   function addLine(text, timeStr, isResult, cls) {
@@ -660,7 +792,7 @@ Skorpion 5
     saveBase();
     updateStatus(Object.keys(parsed).length, errors.length);
     clearResult();
-    addLine(`Загружен пример. В базе: ${Object.keys(parsed).length} игроков`, null, false);
+    addLine(`Загружена база. В базе: ${Object.keys(parsed).length} игроков`, null, false);
   }
 
   function updateBase() {
@@ -673,6 +805,88 @@ Skorpion 5
     saveBase();
     updateStatus(Object.keys(parsed).length, 0);
     addLine(`Готово. В базе: ${Object.keys(parsed).length} игроков`, null, false);
+  }
+
+  function renderGroups() {
+    const old = elResult.querySelectorAll('.group');
+    old.forEach(g => g.remove());
+
+    lastResultLines = [];
+
+    currentGroups.forEach((group, gi) => {
+      const t = formatTime(START_TIME - gi * parseInt(elStep.value, 10) || 30);
+      const box = document.createElement('div');
+      box.className = 'group';
+      box.dataset.gi = String(gi);
+
+      const head = document.createElement('div');
+      head.className = 'group-head';
+      head.textContent = `Группа ${gi + 1} (${group.length} чел.) · ${t}`;
+      box.appendChild(head);
+
+      const chips = document.createElement('div');
+      chips.className = 'chips';
+
+      group.forEach((name, ni) => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        chip.draggable = true;
+        chip.dataset.gi = String(gi);
+        chip.dataset.ni = String(ni);
+
+        const label = document.createElement('span');
+        label.textContent = name;
+        chip.appendChild(label);
+
+        const rm = document.createElement('span');
+        rm.className = 'remove';
+        rm.textContent = '✕';
+        rm.title = 'Удалить';
+        rm.addEventListener('click', (e) => {
+          e.stopPropagation();
+          removedStack.push({ name: name, gi: gi, ni: ni });
+          currentGroups[gi].splice(ni, 1);
+          renderGroups();
+        });
+        chip.appendChild(rm);
+
+        chip.addEventListener('dragstart', (e) => {
+          e.dataTransfer.setData('text/plain', JSON.stringify({ gi, ni }));
+          chip.classList.add('dragging');
+        });
+        chip.addEventListener('dragend', () => {
+          chip.classList.remove('dragging');
+        });
+
+        chips.appendChild(chip);
+      });
+
+      box.appendChild(chips);
+
+      box.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        box.classList.add('drag-over');
+      });
+      box.addEventListener('dragleave', () => {
+        box.classList.remove('drag-over');
+      });
+      box.addEventListener('drop', (e) => {
+        e.preventDefault();
+        box.classList.remove('drag-over');
+        try {
+          const data = JSON.parse(e.dataTransfer.getData('text/plain'));
+          if (data.gi === gi) return;
+          const moved = currentGroups[data.gi].splice(data.ni, 1)[0];
+          currentGroups[gi].push(moved);
+          renderGroups();
+        } catch (err) {}
+      });
+
+      elResult.appendChild(box);
+
+      const line = `${t} Группа ${gi + 1} (${group.length} чел.): ${group.join(', ')}`;
+      lastResultLines.push(line);
+    });
   }
 
   function distribute() {
@@ -771,6 +985,10 @@ Skorpion 5
       groups[best].push(d);
     }
 
+    currentGroups = groups.map(g => g.map(x => x[0]));
+    originalGroups = currentGroups.map(g => g.slice());
+    removedStack = [];
+
     const empty = [];
     for (let i = 0; i < groups.length; i++) {
       if (groups[i].length === 0) empty.push(i + 1);
@@ -779,11 +997,29 @@ Skorpion 5
       addLine('Внимание: ников без 1 и 2 не хватило для групп: ' + empty.join(', '), null, false, 'warn');
     }
 
-    for (let i = 0; i < groups.length; i++) {
-      const t = formatTime(START_TIME - i * step);
-      const names = groups[i].map(x => x[0]).join(', ');
-      addLine(`Группа ${i + 1} (${groups[i].length} чел.): ${names}`, t, true);
+    renderGroups();
+  }
+
+  function undoRemove() {
+    if (removedStack.length === 0) {
+      addLine('Нечего отменять', null, false, 'warn');
+      return;
     }
+    const last = removedStack.pop();
+    const gi = Math.min(last.gi, currentGroups.length - 1);
+    const ni = Math.min(last.ni, currentGroups[gi].length);
+    currentGroups[gi].splice(ni, 0, last.name);
+    renderGroups();
+  }
+
+  function restoreAll() {
+    if (originalGroups.length === 0) {
+      addLine('Нечего восстанавливать', null, false, 'warn');
+      return;
+    }
+    currentGroups = originalGroups.map(g => g.slice());
+    removedStack = [];
+    renderGroups();
   }
 
   function copyResult() {
@@ -850,6 +1086,8 @@ Skorpion 5
     $('btnDistribute').addEventListener('click', distribute);
     $('btnCopy').addEventListener('click', copyResult);
     $('btnReset').addEventListener('click', resetAll);
+    $('btnUndoRemove').addEventListener('click', undoRemove);
+    $('btnRestoreAll').addEventListener('click', restoreAll);
 
     $('btnHelp').addEventListener('click', openHelp);
     $('btnHelpClose').addEventListener('click', closeHelp);
