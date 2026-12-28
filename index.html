@@ -160,7 +160,12 @@
     padding: 0 4px;
   }
   .base-table-head .col-name { flex: 1; }
-  .base-table-head .col-num { width: 80px; text-align: center; }
+  .base-table-head .col-num {
+    width: 80px;
+    text-align: center;
+    user-select: none;
+    -webkit-user-select: none;
+  }
   .base-row {
     display: flex;
     align-items: center;
@@ -184,6 +189,8 @@
     color: var(--text);
     font-size: 14px;
     outline: none;
+    user-select: none;
+    -webkit-user-select: none;
   }
   .base-row input.nick-input {
     flex: 1;
@@ -679,10 +686,6 @@ Skorpion 5
 
   function closeHelp() {
     helpOverlay.classList.remove('open');
-  }
-
-  function saveBase() {
-    // База не сохраняется между сессиями — живёт только в памяти
   }
 
   function parseBaseText(text) {
@@ -1216,6 +1219,20 @@ Skorpion 5
     players = {};
     updateStatus(0, 0);
     renderBaseTable(players);
+
+    // Защита от захвата цифр при копировании из таблицы базы
+    baseTable.addEventListener('copy', (e) => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      const text = sel.toString();
+      const cleaned = text
+        .split(/\r?\n/)
+        .map(line => line.replace(/\s+\d+\s*$/, '').trim())
+        .filter(Boolean)
+        .join('\n');
+      e.clipboardData.setData('text/plain', cleaned);
+      e.preventDefault();
+    });
 
     $('btnExample').addEventListener('click', loadExample);
     $('btnSaveBase').addEventListener('click', updateBase);
