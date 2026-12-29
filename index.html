@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0b1a2e">
 <title>Распределитель рейда · INFERNO</title>
-<!-- INFERNO · Разработал Гризли · ID 36603638 -->
 <style>
   :root {
     --bg: #0b1a2e;
@@ -174,6 +173,14 @@
     border-radius: 6px;
   }
   .base-row:nth-child(even) { background: rgba(255,255,255,0.03); }
+  .base-row .pick {
+    width: 18px;
+    height: 18px;
+    margin: 0 2px 0 0;
+    accent-color: var(--btn-blue);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
   .base-row .nick {
     flex: 1;
     font-size: 14px;
@@ -416,11 +423,6 @@
 </style>
 </head>
 <body>
-<!--
-  INFERNO · Распределитель рейда
-  Автор: Гризли · ID 36603638
-  Разработано для альянса INFERNO
--->
 <div class="app">
   <button class="help-link" id="btnHelp">? Инструкция</button>
 
@@ -452,6 +454,16 @@
       <label for="step">Шаг (сек):</label>
       <input id="step" type="number" min="1" value="30">
     </div>
+  </div>
+
+  <div class="row" style="margin-top:10px">
+    <button class="btn btn-blue" id="modeDamage">Урон</button>
+    <button class="btn btn-grey" id="modeBalance">Баланс</button>
+    <button class="btn btn-grey" id="modeEven">Ровное</button>
+  </div>
+
+  <div class="small-row">
+    <button class="btn btn-grey btn-small" id="btnTest">Тест (случайные ники)</button>
   </div>
 
   <div class="row" style="margin-top:12px">
@@ -497,6 +509,7 @@
     <ul>
       <li>В поле <b>«Ники для распределения»</b> вставьте ники — по одному на строку.</li>
       <li>Укажите <b>«Групп»</b> (по умолчанию 8) и <b>«Шаг (сек)»</b> (по умолчанию 30).</li>
+      <li>Выберите режим: <b>Урон</b>, <b>Баланс</b> или <b>Ровное</b>.</li>
       <li>Нажмите <b>«Распределить»</b>.</li>
     </ul>
     <p>Программа выведет группы с временем старта: первая — <code>30:00</code>, каждая следующая — минус шаг (например, <code>29:30</code>, <code>29:00</code> …).</p>
@@ -534,13 +547,6 @@
 <script>
 (function () {
   'use strict';
-
-  /* INFERNO · Разработал Гризли · ID 36603638 */
-  const ALLOWED_HOST = 'hid3322.github.io';
-  if (location.hostname !== ALLOWED_HOST) {
-    document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif;font-size:18px;">Доступ запрещён</div>';
-    throw new Error('Unauthorized host');
-  }
 
   const START_TIME = 30 * 60;
   const SIMILAR_CUTOFF = 0.6;
@@ -679,35 +685,31 @@ Skorpion 5
   let originalGroups = [];
   let removedStack = [];
   let addingRow = false;
+  let mode = 'balance';
 
-  function openHelp() {
-    helpOverlay.classList.add('open');
-  }
+  function openHelp() { helpOverlay.classList.add('open'); }
+  function closeHelp() { helpOverlay.classList.remove('open'); }
 
-  function closeHelp() {
-    helpOverlay.classList.remove('open');
+  function setMode(m) {
+    mode = m;
+    $('modeDamage').className = 'btn ' + (m === 'damage' ? 'btn-blue' : 'btn-grey');
+    $('modeBalance').className = 'btn ' + (m === 'balance' ? 'btn-blue' : 'btn-grey');
+    $('modeEven').className = 'btn ' + (m === 'even' ? 'btn-blue' : 'btn-grey');
   }
 
   function parseBaseText(text) {
     const parsed = {};
-    const errors = [];
     for (const rawLine of text.split(/\r?\n/)) {
       const line = rawLine.trim();
       if (!line) continue;
       const cut = Math.max(line.lastIndexOf(' '), line.lastIndexOf('\t'));
-      if (cut <= 0) {
-        errors.push([line, 'нужен формат «Ник число»']);
-        continue;
-      }
+      if (cut <= 0) continue;
       const name = line.slice(0, cut).trim();
       const num = line.slice(cut + 1).trim();
-      if (!name || !num) {
-        errors.push([line, 'нужен формат «Ник число»']);
-        continue;
-      }
+      if (!name || !num) continue;
       parsed[name] = num;
     }
-    return { parsed, errors };
+    return { parsed };
   }
 
   function updateStatus(count, errCount) {
@@ -807,48 +809,50 @@ Skorpion 5
     }
     div.appendChild(document.createTextNode(text));
     elResult.appendChild(div);
-    if (isResult) {
-      lastResultLines.push(timeStr ? `${timeStr} ${text}` : text);
-    }
+    if (isResult) lastResultLines.push(timeStr ? `${timeStr} ${text}` : text);
   }
 
   function addSimilarLine(unknownName, similar) {
     const div = document.createElement('div');
     div.className = 'warn';
-
     div.appendChild(document.createTextNode(`Нет в базе: «${unknownName}» — возможно: `));
-
     similar.forEach((s, i) => {
       if (i > 0) div.appendChild(document.createTextNode(', '));
-
       const span = document.createElement('span');
       span.className = 'suggest';
       span.textContent = s;
-      span.title = 'Нажмите, чтобы заменить';
-      span.addEventListener('click', () => {
-        replaceUnknown(unknownName, s);
-      });
+      span.addEventListener('click', () => replaceUnknown(unknownName, s));
       div.appendChild(span);
     });
-
     elResult.appendChild(div);
   }
 
   function replaceUnknown(unknownName, correctName) {
     const lines = elNames.value.split(/\r?\n/);
     let changed = false;
-
     for (let i = 0; i < lines.length; i++) {
       if (lines[i].trim() === unknownName) {
         lines[i] = correctName;
         changed = true;
       }
     }
-
     if (changed) {
       elNames.value = lines.join('\n');
       distribute();
     }
+  }
+
+  function togglePick(name, checked) {
+    const lines = elNames.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+    const set = new Set(lines);
+
+    if (checked) {
+      set.add(name);
+    } else {
+      set.delete(name);
+    }
+
+    elNames.value = Array.from(set).join('\n');
   }
 
   function renderBaseTable(parsed) {
@@ -861,8 +865,6 @@ Skorpion 5
       const input = document.createElement('input');
       input.className = 'nick-input';
       input.placeholder = 'Новый ник';
-      input.autocomplete = 'off';
-      input.spellcheck = false;
       row.appendChild(input);
 
       const select = document.createElement('select');
@@ -878,7 +880,6 @@ Skorpion 5
       const save = document.createElement('button');
       save.className = 'save';
       save.textContent = '✓';
-      save.title = 'Сохранить';
       save.addEventListener('click', () => {
         const name = input.value.trim();
         if (!name) return;
@@ -892,7 +893,6 @@ Skorpion 5
       const cancel = document.createElement('button');
       cancel.className = 'cancel';
       cancel.textContent = '✕';
-      cancel.title = 'Отмена';
       cancel.addEventListener('click', () => {
         addingRow = false;
         renderBaseTable(players);
@@ -927,9 +927,22 @@ Skorpion 5
     head.innerHTML = '<div class="col-name">Ник</div><div class="col-num">Степень</div>';
     baseTable.appendChild(head);
 
+    const current = new Set(elNames.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+
     names.forEach(name => {
       const row = document.createElement('div');
       row.className = 'base-row';
+
+      const pick = document.createElement('input');
+      pick.type = 'checkbox';
+      pick.className = 'pick';
+      pick.title = 'Добавить в список распределения';
+      pick.checked = current.has(name);
+      pick.addEventListener('change', () => {
+        togglePick(name, pick.checked);
+        renderBaseTable(players);
+      });
+      row.appendChild(pick);
 
       const nick = document.createElement('div');
       nick.className = 'nick';
@@ -969,6 +982,22 @@ Skorpion 5
     renderBaseTable(players);
   }
 
+  function loadTest() {
+    const names = Object.keys(players);
+    if (names.length === 0) {
+      clearResult();
+      addLine('База пуста — сначала загрузите её.', null, false, 'warn');
+      return;
+    }
+
+    const count = Math.min(15, names.length);
+    const picked = shuffle(names.slice()).slice(0, count);
+
+    elNames.value = picked.join('\n');
+    clearResult();
+    addLine(`Вставлено случайных ников: ${count}. Нажмите «Распределить».`, null, false);
+  }
+
   function renderGroups() {
     const old = elResult.querySelectorAll('.group');
     old.forEach(g => g.remove());
@@ -1003,10 +1032,9 @@ Skorpion 5
         const rm = document.createElement('span');
         rm.className = 'remove';
         rm.textContent = '✕';
-        rm.title = 'Удалить';
         rm.addEventListener('click', (e) => {
           e.stopPropagation();
-          removedStack.push({ name: name, gi: gi, ni: ni });
+          removedStack.push({ name, gi, ni });
           currentGroups[gi].splice(ni, 1);
           renderGroups();
         });
@@ -1046,8 +1074,7 @@ Skorpion 5
 
       elResult.appendChild(box);
 
-      const line = `${t} Группа ${gi + 1} (${group.length} чел.): ${group.join(', ')}`;
-      lastResultLines.push(line);
+      lastResultLines.push(`${t} Группа ${gi + 1} (${group.length} чел.): ${group.join(', ')}`);
     });
   }
 
@@ -1070,24 +1097,13 @@ Skorpion 5
       }
     }
 
-    const seenUnknown = new Set();
-    const unknownUnique = [];
-    for (const u of unknown) {
-      if (!seenUnknown.has(u)) {
-        seenUnknown.add(u);
-        unknownUnique.push(u);
-      }
-    }
-
+    const unknownUnique = [...new Set(unknown)];
     if (unknownUnique.length > 0) {
       const candidates = Object.keys(players);
       for (const name of unknownUnique) {
         const similar = findSimilar(name, candidates);
-        if (similar.length > 0) {
-          addSimilarLine(name, similar);
-        } else {
-          addLine(`Нет в базе: «${name}»`, null, false, 'warn');
-        }
+        if (similar.length > 0) addSimilarLine(name, similar);
+        else addLine(`Нет в базе: «${name}»`, null, false, 'warn');
       }
     }
 
@@ -1110,31 +1126,50 @@ Skorpion 5
       return;
     }
 
+    const groups = [];
+    for (let i = 0; i < nGroups; i++) groups.push([]);
+
     const ones = data.filter(d => d[1] === '1');
     const twos = data.filter(d => d[1] === '2');
     const rest = data.filter(d => d[1] !== '1' && d[1] !== '2');
-    shuffle(rest);
-
-    const groups = [];
-    for (let i = 0; i < nGroups; i++) groups.push([]);
-    const nStrong = Math.max(1, nGroups - 3);
-
     const strong = ones.concat(twos);
     shuffle(strong);
-    for (const d of strong) {
-      let best = 0;
-      for (let j = 1; j < nStrong; j++) {
-        if (groups[j].length < groups[best].length) best = j;
-      }
-      groups[best].push(d);
-    }
+    shuffle(rest);
 
-    for (const d of rest) {
-      let best = 0;
-      for (let j = 1; j < nGroups; j++) {
-        if (groups[j].length < groups[best].length) best = j;
+    if (mode === 'damage') {
+      const damageGroups = Math.min(2, nGroups);
+      for (const d of strong) {
+        let best = 0;
+        for (let j = 1; j < damageGroups; j++) {
+          if (groups[j].length < groups[best].length) best = j;
+        }
+        groups[best].push(d);
       }
-      groups[best].push(d);
+      for (const d of rest) {
+        let best = 0;
+        for (let j = 0; j < nGroups; j++) {
+          if (groups[j].length < groups[best].length) best = j;
+        }
+        groups[best].push(d);
+      }
+    } else if (mode === 'even') {
+      const all = strong.concat(rest);
+      for (let i = 0; i < all.length; i++) {
+        groups[i % nGroups].push(all[i]);
+      }
+    } else {
+      let idx = 0;
+      for (const d of strong) {
+        groups[idx % nGroups].push(d);
+        idx++;
+      }
+      for (const d of rest) {
+        let best = 0;
+        for (let j = 1; j < nGroups; j++) {
+          if (groups[j].length < groups[best].length) best = j;
+        }
+        groups[best].push(d);
+      }
     }
 
     currentGroups = groups.map(g => g.map(x => x[0]));
@@ -1146,7 +1181,7 @@ Skorpion 5
       if (groups[i].length === 0) empty.push(i + 1);
     }
     if (empty.length > 0) {
-      addLine('Внимание: ников без 1 и 2 не хватило для групп: ' + empty.join(', '), null, false, 'warn');
+      addLine('Внимание: не хватило игроков для групп: ' + empty.join(', '), null, false, 'warn');
     }
 
     renderGroups();
@@ -1219,8 +1254,15 @@ Skorpion 5
     players = {};
     updateStatus(0, 0);
     renderBaseTable(players);
+    setMode('balance');
 
-    // Защита от захвата цифр при копировании из таблицы базы
+    // Автоматическое обновление галочек при вводе ников
+    let namesTimer = null;
+    elNames.addEventListener('input', () => {
+      if (namesTimer) clearTimeout(namesTimer);
+      namesTimer = setTimeout(() => renderBaseTable(players), 300);
+    });
+
     baseTable.addEventListener('copy', (e) => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) return;
@@ -1236,11 +1278,16 @@ Skorpion 5
 
     $('btnExample').addEventListener('click', loadExample);
     $('btnSaveBase').addEventListener('click', updateBase);
+    $('btnTest').addEventListener('click', loadTest);
     $('btnDistribute').addEventListener('click', distribute);
     $('btnCopy').addEventListener('click', copyResult);
     $('btnReset').addEventListener('click', resetAll);
     $('btnUndoRemove').addEventListener('click', undoRemove);
     $('btnRestoreAll').addEventListener('click', restoreAll);
+
+    $('modeDamage').addEventListener('click', () => setMode('damage'));
+    $('modeBalance').addEventListener('click', () => setMode('balance'));
+    $('modeEven').addEventListener('click', () => setMode('even'));
 
     $('btnHelp').addEventListener('click', openHelp);
     $('btnHelpClose').addEventListener('click', closeHelp);
