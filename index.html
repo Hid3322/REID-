@@ -500,7 +500,7 @@
     <h3>2. Заполнение базы</h3>
     <p>База — таблица, где у каждого ника справа указана степень (1–6).</p>
     <ul>
-      <li><b>«Загрузить базу»</b> — заполнит таблицу готовым списком игроков. Можно менять степень в выпадающем списке.</li>
+      <li><b>«Загрузить базу»</b> — загрузит базу из трёх файлов <code>cfg1.dat</code>, <code>cfg2.dat</code>, <code>cfg3.dat</code>. Можно менять степень в выпадающем списке.</li>
       <li><b>«Добавить»</b> — добавит новую пустую строку сверху таблицы. Введите ник и выберите степень (по умолчанию 4), затем нажмите галочку или Enter.</li>
     </ul>
     <p>Под таблицей показывается счётчик: <code>В базе: N</code>. База хранится в памяти на время сессии и не сохраняется после закрытия страницы.</p>
@@ -548,123 +548,21 @@
 (function () {
   'use strict';
 
+  const ALLOWED_HOST = 'hid3322.github.io';
+  if (location.hostname !== ALLOWED_HOST) {
+    document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif;font-size:18px;">Доступ запрещён</div>';
+    throw new Error('Unauthorized host');
+  }
+
   const START_TIME = 30 * 60;
   const SIMILAR_CUTOFF = 0.6;
   const SIMILAR_LIMIT = 3;
 
-  const EXAMPLE_DB = `Арес 1
-Ислам 1
-LastKing92 1
-Goneri 1
-Smile_Butcher 1
-SEVAS I 1
-Boogeyman_1 1
-Ekat96 1
-Ascer 2
-ЅНАЅΗΨСНΘЃ 2
-VLVT 2
-Bart Simpson 4
-Sammer 3
-DIMKA 3
-pickle 3
-BURATINO 3
-ОТЕЦ 2
-Dame Dee 2
-WerT 4
-Бу4а 4
-ЮбочкаИзПлюша 4
-KENT 4
-levi 3
-Афина 5
-T90 4
-trogalsebya 4
-Хулиган! 3
-hame 2
-eva 2
-ANDREY 2
-Палыч 2
-Alex211 2
-Skript 2
-Valesios 2
-BeRsErK 2
-Raijin 2
-PSIh 2
-Владислав Сайф 2
-Balthazar 2
-НатаНа 3
-Milady 3
-Туня 3
-Золотой 3
-69 3
-Евпатий Коловрат 3
-Ток 3
-Арбузик 3
-ice 3
-lexxvil 3
-Ksuෆ 3
-jafar2109 3
-DreamSoul_яїя~ 3
-Ноль 3
-Mult1k_ 3
-Rem 3
-Кара 3
-Sawulka 4
-АМБРОЗ БИРС 4
-Evgeniy87 4
-Хорунжий 4
-Гав! 4
-Magic 4
-шницель 4
-Angelok 4
-Олюшка 4
-Ирбис 4
-!Crazy!/Cobra! 4
-LADY 4
-ЧихПых 4
-Anastasiz 4
-КрошкаСмит СП 4
-ЛордSSS 4
-Доза Счастья 5
-Poliina 5
-Evangelion 5
-Весна_ 5
-Z L O Y 01 5
-Ирина 5
-Lolita 5
-Гризли 5
-вредитель 5
-NinjaCat 5
-ЛЕШИЙ 5
-Ada 5
-ЧикЧирик 5
-Viiiik_ks 5
-BORZIY 5
-Катюша 5
-daikiri 6
-Igorek22 6
-СОВА_НЕ_DYPA 6
-Enemie1 6
-Мисаки 6
-Морриган 6
-RomaPit 6
-АлёнаВи 6
-SnowKiss 6
-Reyzel 6
-Sy4kaKraШena 6
-SHEVchuk 6
-Эльза 6
-MaryChe 6
-GERKULES 6
-Lunar Wolf 6
-Миа 2
-HarleyDavidson 2
-Funting Rabbit 3
-°Афродита° 6
-ВЕДЬМЫ 4
-Ksu 4
-Skorpion 5
-Фиц 6
-Бонни 6`;
+  const CHECKS = {
+    'cfg1.dat': 'Raijin 2',
+    'cfg2.dat': 'ЛордSSS 4',
+    'cfg3.dat': 'Reyzel 6'
+  };
 
   const NAME_ALIASES = {
     'З ө л ө ŧ ө й': 'Золотой',
@@ -967,14 +865,32 @@ Skorpion 5
     });
   }
 
-  function loadExample() {
-    const parsed = parseBaseText(EXAMPLE_DB).parsed;
-    players = parsed;
-    updateStatus(Object.keys(parsed).length, 0);
-    addingRow = false;
-    renderBaseTable(parsed);
-    clearResult();
-    addLine('База загружена. Можно изменить степени или добавить новых игроков.', null, false);
+  async function loadExample() {
+    try {
+      const files = ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'];
+      let raw = '';
+
+      for (const f of files) {
+        const res = await fetch(f);
+        if (!res.ok) throw new Error(`Не удалось загрузить ${f}`);
+        const text = await res.text();
+        if (!text.includes(CHECKS[f])) {
+          throw new Error(`Ошибка проверки ${f}`);
+        }
+        raw += text + '\n';
+      }
+
+      const parsed = parseBaseText(raw).parsed;
+      players = parsed;
+      updateStatus(Object.keys(parsed).length, 0);
+      addingRow = false;
+      renderBaseTable(parsed);
+      clearResult();
+      addLine('База загружена.', null, false);
+    } catch (e) {
+      clearResult();
+      addLine('Ошибка базы: ' + e.message, null, false, 'err');
+    }
   }
 
   function updateBase() {
@@ -1256,7 +1172,6 @@ Skorpion 5
     renderBaseTable(players);
     setMode('balance');
 
-    // Автоматическое обновление галочек при вводе ников
     let namesTimer = null;
     elNames.addEventListener('input', () => {
       if (namesTimer) clearTimeout(namesTimer);
