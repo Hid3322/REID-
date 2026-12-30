@@ -142,6 +142,20 @@
     margin-top: 8px;
   }
 
+  /* Выбор базы */
+  .base-picker {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .base-picker .btn { flex: 1; }
+  .base-label {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .base-label b { color: var(--accent); }
+
   /* Таблица базы */
   .base-table {
     margin-top: 8px;
@@ -448,6 +462,11 @@
   </div>
 
   <label>База (ник и степень):</label>
+  <div class="base-picker">
+    <button class="btn btn-grey" id="btnBaseINF">INF</button>
+    <button class="btn btn-grey" id="btnBaseZVR">ZVR</button>
+  </div>
+  <div class="base-label">Активная база: <b id="activeBaseLabel">—</b></div>
   <div id="baseTable" class="base-table"></div>
   <div id="baseStatus" class="status">В базе: 0</div>
   <div class="row">
@@ -509,8 +528,9 @@
 
     <h3>1. Заполнение базы</h3>
     <p>База — таблица, где у каждого ника справа указана <b>степень</b> (1–6). Чем меньше число — тем сильнее игрок (1 — самый сильный).</p>
+    <p>Доступны две базы: <b>INF</b> и <b>ZVR</b>. Переключайтесь кнопками над таблицей — активная подсвечена синим.</p>
     <ul>
-      <li><b>«Загрузить базу»</b> — загрузит готовую базу. После загрузки степень можно менять в выпадающем списке.</li>
+      <li><b>«Загрузить базу»</b> — загружает файлы активной базы: для INF — <code>cfg1.dat</code>, <code>cfg2.dat</code>, <code>cfg3.dat</code>; для ZVR — <code>zvr1.dat</code>, <code>zvr2.dat</code>, <code>zvr3.dat</code>.</li>
       <li><b>«Добавить»</b> — добавит новую пустую строку <b>сверху</b> таблицы. Введите ник, выберите степень (по умолчанию 4) и нажмите <b>✓</b> или Enter. <b>✕</b> — отмена.</li>
     </ul>
     <p>Под таблицей счётчик: <code>В базе: N</code>. После обновления страницы базу нужно загрузить заново.</p>
@@ -550,17 +570,17 @@
 29:30 Группа 2 (5 чел.): Гризли, Феникс, Тень, Вихрь, Сокол</pre>
 
     <h3>6. Сброс</h3>
-    <p><b>«Сбросить»</b> очищает все поля, базу и результат. Используйте, если нужно начать с нуля.</p>
+    <p><b>«Сбросить»</b> очищает все поля, обе базы и результат. Используйте, если нужно начать с нуля.</p>
 
     <h3>7. Дополнительно</h3>
     <ul>
-      <li><b>«Тест (случайные ники)»</b> — вставит до 15 случайных ников из базы в поле распределения. Удобно для проверки.</li>
+      <li><b>«Тест (случайные ники)»</b> — вставит до 15 случайных ников из активной базы в поле распределения. Удобно для проверки.</li>
       <li><b>Чекбоксы в базе</b> — отмечают ники, которые нужно быстро добавить/убрать из списка распределения.</li>
     </ul>
 
     <h3>Частые вопросы</h3>
-    <p><b>Почему ник не распознаётся?</b><br>Проверьте, что он точно совпадает с базой (регистр, пробелы, спецсимволы). Используйте подсказки с синими никами.</p>
-    <p><b>Куда делась база после обновления страницы?</b><br>База не сохраняется между сессиями — после перезагрузки её нужно загрузить заново.</p>
+    <p><b>Почему ник не распознаётся?</b><br>Проверьте, что он точно совпадает с активной базой (регистр, пробелы, спецсимволы). Используйте подсказки с синими никами.</p>
+    <p><b>Куда делась база после обновления страницы?</b><br>Базы не сохраняются между сессиями — после перезагрузки их нужно загрузить/заполнить заново.</p>
     <p><b>Можно ли изменить число групп и шаг?</b><br>Да, просто введите другие значения перед нажатием «Распределить».</p>
     <p><b>Что значит «Групп не может быть больше, чем ников»?</b><br>Это ошибка: уменьшите число групп или добавьте больше ников.</p>
 
@@ -590,6 +610,11 @@
     'cfg3.dat': 'Reyzel 6'
   };
 
+  const BASE_FILES = {
+    INF: ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'],
+    ZVR: ['zvr1.dat', 'zvr2.dat', 'zvr3.dat']
+  };
+
   const NAME_ALIASES = {
     'З ө л ө ŧ ө й': 'Золотой',
   };
@@ -603,13 +628,23 @@
   const helpOverlay = $('helpOverlay');
   const baseTable = $('baseTable');
 
-  let players = {};
+  // Две базы
+  const bases = { INF: {}, ZVR: {} };
+  let activeBase = null;
+
   let lastResultLines = [];
   let currentGroups = [];
   let originalGroups = [];
   let removedStack = [];
   let addingRow = false;
   let mode = 'balance';
+
+  function getPlayers() {
+    return activeBase ? bases[activeBase] : {};
+  }
+  function setPlayers(obj) {
+    if (activeBase) bases[activeBase] = obj;
+  }
 
   function openHelp() { helpOverlay.classList.add('open'); }
   function closeHelp() { helpOverlay.classList.remove('open'); }
@@ -807,10 +842,10 @@
       save.addEventListener('click', () => {
         const name = input.value.trim();
         if (!name) return;
-        players[name] = select.value;
-        updateStatus(Object.keys(players).length, 0);
+        getPlayers()[name] = select.value;
+        updateStatus(Object.keys(getPlayers()).length, 0);
         addingRow = false;
-        renderBaseTable(players);
+        renderBaseTable(getPlayers());
       });
       row.appendChild(save);
 
@@ -819,7 +854,7 @@
       cancel.textContent = '✕';
       cancel.addEventListener('click', () => {
         addingRow = false;
-        renderBaseTable(players);
+        renderBaseTable(getPlayers());
       });
       row.appendChild(cancel);
 
@@ -827,10 +862,10 @@
         if (e.key === 'Enter') {
           const name = input.value.trim();
           if (!name) return;
-          players[name] = select.value;
-          updateStatus(Object.keys(players).length, 0);
+          getPlayers()[name] = select.value;
+          updateStatus(Object.keys(getPlayers()).length, 0);
           addingRow = false;
-          renderBaseTable(players);
+          renderBaseTable(getPlayers());
         }
       });
 
@@ -841,7 +876,9 @@
     if (names.length === 0 && !addingRow) {
       const empty = document.createElement('div');
       empty.className = 'empty-base';
-      empty.textContent = 'База пуста. Нажмите «Загрузить базу» или «Добавить».';
+      empty.textContent = activeBase
+        ? `База ${activeBase} пуста. Нажмите «Загрузить базу» или «Добавить».`
+        : 'Выберите базу: INF или ZVR.';
       baseTable.appendChild(empty);
       return;
     }
@@ -864,7 +901,7 @@
       pick.checked = current.has(name);
       pick.addEventListener('change', () => {
         togglePick(name, pick.checked);
-        renderBaseTable(players);
+        renderBaseTable(getPlayers());
       });
       row.appendChild(pick);
 
@@ -882,8 +919,8 @@
         select.appendChild(opt);
       }
       select.addEventListener('change', () => {
-        players[name] = select.value;
-        updateStatus(Object.keys(players).length, 0);
+        getPlayers()[name] = select.value;
+        updateStatus(Object.keys(getPlayers()).length, 0);
       });
       row.appendChild(select);
 
@@ -891,28 +928,47 @@
     });
   }
 
+  function setActiveBase(key) {
+    activeBase = key;
+    const label = $('activeBaseLabel');
+    if (label) label.textContent = key || '—';
+    $('btnBaseINF').className = 'btn ' + (key === 'INF' ? 'btn-blue' : 'btn-grey');
+    $('btnBaseZVR').className = 'btn ' + (key === 'ZVR' ? 'btn-blue' : 'btn-grey');
+
+    addingRow = false;
+    renderBaseTable(getPlayers());
+    updateStatus(Object.keys(getPlayers()).length, 0);
+    clearResult();
+  }
+
   async function loadExample() {
+    if (!activeBase) {
+      clearResult();
+      addLine('Выберите базу: INF или ZVR (кнопки над таблицей).', null, false, 'warn');
+      return;
+    }
+
+    const files = BASE_FILES[activeBase];
     try {
-      const files = ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'];
       let raw = '';
 
       for (const f of files) {
-        const res = await fetch(f);
+        const res = await fetch(f, { cache: 'no-store' });
         if (!res.ok) throw new Error(`Не удалось загрузить ${f}`);
         const text = await res.text();
-        if (!text.includes(CHECKS[f])) {
+        if (CHECKS[f] && !text.includes(CHECKS[f])) {
           throw new Error(`Ошибка проверки ${f}`);
         }
         raw += text + '\n';
       }
 
       const parsed = parseBaseText(raw).parsed;
-      players = parsed;
+      bases[activeBase] = parsed;
       updateStatus(Object.keys(parsed).length, 0);
       addingRow = false;
       renderBaseTable(parsed);
       clearResult();
-      addLine('База загружена.', null, false);
+      addLine(`База ${activeBase} загружена.`, null, false);
     } catch (e) {
       clearResult();
       addLine('Ошибка базы: ' + e.message, null, false, 'err');
@@ -920,15 +976,20 @@
   }
 
   function updateBase() {
+    if (!activeBase) {
+      clearResult();
+      addLine('Сначала выберите базу: INF или ZVR.', null, false, 'warn');
+      return;
+    }
     addingRow = true;
-    renderBaseTable(players);
+    renderBaseTable(getPlayers());
   }
 
   function loadTest() {
-    const names = Object.keys(players);
+    const names = Object.keys(getPlayers());
     if (names.length === 0) {
       clearResult();
-      addLine('База пуста — сначала загрузите её.', null, false, 'warn');
+      addLine('База пуста — сначала заполните активную базу.', null, false, 'warn');
       return;
     }
 
@@ -946,8 +1007,10 @@
 
     lastResultLines = [];
 
+    const stepVal = Math.max(1, parseInt(elStep.value, 10) || 30);
+
     currentGroups.forEach((group, gi) => {
-      const t = formatTime(START_TIME - gi * parseInt(elStep.value, 10) || 30);
+      const t = formatTime(START_TIME - gi * stepVal);
       const box = document.createElement('div');
       box.className = 'group';
       box.dataset.gi = String(gi);
@@ -1023,6 +1086,8 @@
   function distribute() {
     clearResult();
 
+    const players = getPlayers();
+
     const lines = elNames.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (lines.length === 0) {
       addLine('Введите ники', null, false, 'warn');
@@ -1050,7 +1115,7 @@
     }
 
     if (data.length === 0) {
-      addLine('Нет распознанных ников. Заполните базу и нажмите «Добавить» или «Загрузить базу».', null, false, 'err');
+      addLine('Нет распознанных ников. Заполните активную базу и нажмите «Добавить».', null, false, 'err');
       return;
     }
 
@@ -1186,22 +1251,21 @@
     elGroups.value = '8';
     elStep.value = '30';
     clearResult();
-    players = {};
-    updateStatus(0, 0);
+    bases.INF = {};
+    bases.ZVR = {};
     addingRow = false;
-    renderBaseTable(players);
+    setActiveBase(activeBase || 'INF');
   }
 
   function init() {
-    players = {};
+    renderBaseTable({});
     updateStatus(0, 0);
-    renderBaseTable(players);
     setMode('balance');
 
     let namesTimer = null;
     elNames.addEventListener('input', () => {
       if (namesTimer) clearTimeout(namesTimer);
-      namesTimer = setTimeout(() => renderBaseTable(players), 300);
+      namesTimer = setTimeout(() => renderBaseTable(getPlayers()), 300);
     });
 
     baseTable.addEventListener('copy', (e) => {
@@ -1226,6 +1290,9 @@
     $('btnUndoRemove').addEventListener('click', undoRemove);
     $('btnRestoreAll').addEventListener('click', restoreAll);
 
+    $('btnBaseINF').addEventListener('click', () => setActiveBase('INF'));
+    $('btnBaseZVR').addEventListener('click', () => setActiveBase('ZVR'));
+
     $('modeDamage').addEventListener('click', () => setMode('damage'));
     $('modeBalance').addEventListener('click', () => setMode('balance'));
     $('modeEven').addEventListener('click', () => setMode('even'));
@@ -1235,6 +1302,9 @@
     helpOverlay.addEventListener('click', (e) => {
       if (e.target === helpOverlay) closeHelp();
     });
+
+    // стартуем с INF
+    setActiveBase('INF');
   }
 
   document.addEventListener('DOMContentLoaded', init);
