@@ -157,8 +157,9 @@
   }
   .base-picker .btn {
     flex: 1;
-    padding: 10px 4px;
-    font-size: 13px;
+    padding: 12px 6px;
+    font-size: 16px;
+    letter-spacing: 1px;
   }
   .base-label {
     font-size: 12px;
@@ -479,9 +480,9 @@
 
   <label>База (ник и степень):</label>
   <div class="base-picker">
-    <button class="btn btn-grey" id="btnBase1">База 1 · INF</button>
-    <button class="btn btn-grey" id="btnBase2">База 2 · ZVR</button>
-    <button class="btn btn-grey" id="btnBase3">База 3 · BRZ</button>
+    <button class="btn btn-grey" id="btnBase1">INF</button>
+    <button class="btn btn-grey" id="btnBase2">ZVR</button>
+    <button class="btn btn-grey" id="btnBase3">BRZ</button>
   </div>
   <div class="base-label">Активная база: <b id="activeBaseLabel">—</b></div>
 
@@ -599,9 +600,9 @@
   };
 
   const BASE_LABELS = {
-    B1: 'База 1 (INF)',
-    B2: 'База 2 (ZVR)',
-    B3: 'База 3 (BRZ)'
+    B1: 'INF',
+    B2: 'ZVR',
+    B3: 'BRZ'
   };
 
   const NAME_ALIASES = {
@@ -910,7 +911,7 @@
       empty.className = 'empty-base';
       empty.textContent = activeBase
         ? `База ${BASE_LABELS[activeBase]} пуста. Нажмите «Загрузить базу» или «Добавить».`
-        : 'Выберите базу: База 1, База 2 или База 3.';
+        : 'Выберите базу: INF, ZVR или BRZ.';
       baseTable.appendChild(empty);
       if (elBaseShown) elBaseShown.textContent = '';
       return;
@@ -994,7 +995,7 @@
   async function loadExample() {
     if (!activeBase) {
       clearResult();
-      addLine('Выберите базу: База 1, База 2 или База 3 (кнопки над таблицей).', null, false, 'warn');
+      addLine('Выберите базу: INF, ZVR или BRZ (кнопки над таблицей).', null, false, 'warn');
       return;
     }
 
@@ -1030,7 +1031,7 @@
   function updateBase() {
     if (!activeBase) {
       clearResult();
-      addLine('Сначала выберите базу: База 1, База 2 или База 3.', null, false, 'warn');
+      addLine('Сначала выберите базу: INF, ZVR или BRZ.', null, false, 'warn');
       return;
     }
     addingRow = true;
@@ -1403,7 +1404,7 @@
       if (e.target === helpOverlay) closeHelp();
     });
 
-    // стартуем с Базы 1
+    // стартуем с INF
     setActiveBase('B1');
   }
 
