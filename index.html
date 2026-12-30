@@ -32,10 +32,16 @@
     padding: 12px 12px 24px;
     position: relative;
   }
-  .help-link {
+  .top-links {
     position: absolute;
     top: 12px;
     right: 12px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .top-link {
     font-size: 13px;
     color: var(--accent);
     text-decoration: underline;
@@ -46,7 +52,8 @@
     padding: 0;
     font-family: inherit;
   }
-  .help-link:active { opacity: .7; }
+  .top-link:active { opacity: .7; }
+
   label {
     display: block;
     font-size: 14px;
@@ -451,7 +458,10 @@
 </head>
 <body>
 <div class="app">
-  <button class="help-link" id="btnHelp">? Инструкция</button>
+  <div class="top-links">
+    <button class="top-link" id="btnHelp">? Инструкция</button>
+    <a class="top-link" id="btnFeedback" href="https://docs.google.com/forms/d/e/1FAIpQLSetCqM63aVvE5UD_4yZH79iqXUTZpua_bIHHWUopyFCKxvbeQ/viewform?usp=publish-editor" target="_blank" rel="noopener">📝 Отзыв</a>
+  </div>
 
   <div class="crest">
     <div class="crest-line"></div>
@@ -537,12 +547,6 @@
 <script>
 (function () {
   'use strict';
-
-  const ALLOWED_HOST = 'hid3322.github.io';
-  if (location.hostname !== ALLOWED_HOST) {
-    document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif;font-size:18px;">Доступ запрещён</div>';
-    throw new Error('Unauthorized host');
-  }
 
   const START_TIME = 30 * 60;
   const SIMILAR_CUTOFF = 0.6;
@@ -1310,7 +1314,6 @@
     $('modeEven').addEventListener('click', () => setMode('even'));
 
     $('btnHelp').addEventListener('click', openHelp);
-    $('btnHelpClose').addEventListener('click', closeHelp);
     helpOverlay.addEventListener('click', (e) => {
       if (e.target === helpOverlay) closeHelp();
     });
