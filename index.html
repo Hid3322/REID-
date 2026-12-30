@@ -148,7 +148,10 @@
     gap: 8px;
     margin-top: 8px;
   }
-  .base-picker .btn { flex: 1; }
+  .base-picker .btn {
+    flex: 1;
+    padding: 10px 6px;
+  }
   .base-label {
     font-size: 12px;
     color: var(--muted);
@@ -494,6 +497,7 @@
   <div class="base-picker">
     <button class="btn btn-grey" id="btnBaseINF">INF</button>
     <button class="btn btn-grey" id="btnBaseZVR">ZVR</button>
+    <button class="btn btn-grey" id="btnBaseBRZ">BRZ</button>
   </div>
   <div class="base-label">Активная база: <b id="activeBaseLabel">—</b></div>
 
@@ -564,9 +568,9 @@
 
     <h3>1. Заполнение базы</h3>
     <p>База — таблица, где у каждого ника справа указана <b>степень</b> (1–6). Чем меньше число — тем сильнее игрок (1 — самый сильный).</p>
-    <p>Доступны две базы: <b>INF</b> и <b>ZVR</b>. Переключайтесь кнопками над таблицей — активная подсвечена синим.</p>
+    <p>Доступны три базы: <b>INF</b>, <b>ZVR</b> и <b>BRZ</b>. Переключайтесь кнопками над таблицей — активная подсвечена синим.</p>
     <ul>
-      <li><b>«Загрузить базу»</b> — загружает файлы активной базы: для INF — <code>cfg1.dat</code>, <code>cfg2.dat</code>, <code>cfg3.dat</code>; для ZVR — <code>zvr1.dat</code>, <code>zvr2.dat</code>, <code>zvr3.dat</code>.</li>
+      <li><b>«Загрузить базу»</b> — для INF грузит <code>cfg1.dat</code>, <code>cfg2.dat</code>, <code>cfg3.dat</code>; для ZVR — <code>zvr1.dat</code>, <code>zvr2.dat</code>, <code>zvr3.dat</code>; для BRZ — <code>brz1.dat</code>, <code>brz2.dat</code>, <code>brz3.dat</code>.</li>
       <li><b>«Добавить»</b> — добавит новую пустую строку <b>сверху</b> таблицы. Введите ник, выберите степень (по умолчанию 4) и нажмите <b>✓</b> или Enter. <b>✕</b> — отмена.</li>
       <li><b>Поиск по базе</b> — введите часть ника, чтобы отфильтровать таблицу. Кнопка <b>✕</b> очищает поиск.</li>
     </ul>
@@ -607,7 +611,7 @@
 29:30 Группа 2 (5 чел.): Гризли, Феникс, Тень, Вихрь, Сокол</pre>
 
     <h3>6. Сброс</h3>
-    <p><b>«Сбросить»</b> очищает все поля, обе базы и результат. Используйте, если нужно начать с нуля.</p>
+    <p><b>«Сбросить»</b> очищает все поля, все базы и результат. Используйте, если нужно начать с нуля.</p>
 
     <h3>7. Дополнительно</h3>
     <ul>
@@ -649,7 +653,8 @@
 
   const BASE_FILES = {
     INF: ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'],
-    ZVR: ['zvr1.dat', 'zvr2.dat', 'zvr3.dat']
+    ZVR: ['zvr1.dat', 'zvr2.dat', 'zvr3.dat'],
+    BRZ: ['brz1.dat', 'brz2.dat', 'brz3.dat']
   };
 
   const NAME_ALIASES = {
@@ -667,8 +672,8 @@
   const elBaseSearch = $('baseSearch');
   const elBaseShown = $('baseShown');
 
-  // Две базы
-  const bases = { INF: {}, ZVR: {} };
+  // Три базы
+  const bases = { INF: {}, ZVR: {}, BRZ: {} };
   let activeBase = null;
   let baseFilter = '';
 
@@ -923,7 +928,7 @@
       empty.className = 'empty-base';
       empty.textContent = activeBase
         ? `База ${activeBase} пуста. Нажмите «Загрузить базу» или «Добавить».`
-        : 'Выберите базу: INF или ZVR.';
+        : 'Выберите базу: INF, ZVR или BRZ.';
       baseTable.appendChild(empty);
       if (elBaseShown) elBaseShown.textContent = '';
       return;
@@ -994,6 +999,7 @@
     if (label) label.textContent = key || '—';
     $('btnBaseINF').className = 'btn ' + (key === 'INF' ? 'btn-blue' : 'btn-grey');
     $('btnBaseZVR').className = 'btn ' + (key === 'ZVR' ? 'btn-blue' : 'btn-grey');
+    $('btnBaseBRZ').className = 'btn ' + (key === 'BRZ' ? 'btn-blue' : 'btn-grey');
 
     addingRow = false;
     baseFilter = '';
@@ -1006,7 +1012,7 @@
   async function loadExample() {
     if (!activeBase) {
       clearResult();
-      addLine('Выберите базу: INF или ZVR (кнопки над таблицей).', null, false, 'warn');
+      addLine('Выберите базу: INF, ZVR или BRZ (кнопки над таблицей).', null, false, 'warn');
       return;
     }
 
@@ -1040,7 +1046,7 @@
   function updateBase() {
     if (!activeBase) {
       clearResult();
-      addLine('Сначала выберите базу: INF или ZVR.', null, false, 'warn');
+      addLine('Сначала выберите базу: INF, ZVR или BRZ.', null, false, 'warn');
       return;
     }
     addingRow = true;
@@ -1315,6 +1321,7 @@
     clearResult();
     bases.INF = {};
     bases.ZVR = {};
+    bases.BRZ = {};
     addingRow = false;
     baseFilter = '';
     if (elBaseSearch) elBaseSearch.value = '';
@@ -1371,6 +1378,7 @@
 
     $('btnBaseINF').addEventListener('click', () => setActiveBase('INF'));
     $('btnBaseZVR').addEventListener('click', () => setActiveBase('ZVR'));
+    $('btnBaseBRZ').addEventListener('click', () => setActiveBase('BRZ'));
 
     $('modeDamage').addEventListener('click', () => setMode('damage'));
     $('modeBalance').addEventListener('click', () => setMode('balance'));
