@@ -544,9 +544,29 @@
   <div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"></div>
 </div>
 
+<!-- Yandex.Metrika counter -->
+<script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=116421850', 'ym');
+
+    ym(116421850, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+</script>
+<noscript><div><img src="https://mc.yandex.ru/watch/116421850" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+<!-- /Yandex.Metrika counter -->
+
 <script>
 (function () {
   'use strict';
+
+  const ALLOWED_HOST = 'hid3322.github.io';
+  if (location.hostname !== ALLOWED_HOST) {
+    document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif;font-size:18px;">Доступ запрещён</div>';
+    throw new Error('Unauthorized host');
+  }
 
   const START_TIME = 30 * 60;
   const SIMILAR_CUTOFF = 0.6;
@@ -591,6 +611,12 @@
   let removedStack = [];
   let addingRow = false;
   let mode = 'balance';
+
+  function trackGoal(name, params) {
+    if (typeof window.ym === 'function') {
+      window.ym(116421850, 'reachGoal', name, params);
+    }
+  }
 
   function getPlayers() {
     return activeBase ? bases[activeBase] : {};
@@ -945,6 +971,8 @@
       return;
     }
 
+    trackGoal('load_base', { base: activeBase });
+
     const files = BASE_FILES[activeBase];
     try {
       let raw = '';
@@ -983,6 +1011,7 @@
   }
 
   function loadTest() {
+    trackGoal('test_nicks');
     const names = Object.keys(getPlayers());
     if (names.length === 0) {
       clearResult();
@@ -1090,6 +1119,8 @@
       addLine('Введите ники', null, false, 'warn');
       return;
     }
+
+    trackGoal('distribute');
 
     const data = [];
     const unknown = [];
@@ -1214,6 +1245,7 @@
   }
 
   function copyResult() {
+    trackGoal('copy');
     if (lastResultLines.length === 0) {
       addLine('Нечего копировать — сначала распределите', null, false, 'warn');
       return;
@@ -1244,6 +1276,7 @@
   }
 
   function resetAll() {
+    trackGoal('reset');
     elNames.value = '';
     elGroups.value = '8';
     elStep.value = '30';
@@ -1305,15 +1338,16 @@
     $('btnUndoRemove').addEventListener('click', undoRemove);
     $('btnRestoreAll').addEventListener('click', restoreAll);
 
-    $('btnBaseINF').addEventListener('click', () => setActiveBase('INF'));
-    $('btnBaseZVR').addEventListener('click', () => setActiveBase('ZVR'));
-    $('btnBaseBRZ').addEventListener('click', () => setActiveBase('BRZ'));
+    $('btnBaseINF').addEventListener('click', () => { trackGoal('switch_base', { base: 'INF' }); setActiveBase('INF'); });
+    $('btnBaseZVR').addEventListener('click', () => { trackGoal('switch_base', { base: 'ZVR' }); setActiveBase('ZVR'); });
+    $('btnBaseBRZ').addEventListener('click', () => { trackGoal('switch_base', { base: 'BRZ' }); setActiveBase('BRZ'); });
 
     $('modeDamage').addEventListener('click', () => setMode('damage'));
     $('modeBalance').addEventListener('click', () => setMode('balance'));
     $('modeEven').addEventListener('click', () => setMode('even'));
 
     $('btnHelp').addEventListener('click', openHelp);
+    $('btnFeedback').addEventListener('click', () => trackGoal('feedback_click'));
     helpOverlay.addEventListener('click', (e) => {
       if (e.target === helpOverlay) closeHelp();
     });
