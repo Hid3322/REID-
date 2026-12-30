@@ -53,7 +53,7 @@
     color: var(--muted);
     margin: 10px 0 4px;
   }
-  textarea, input[type="number"] {
+  textarea, input[type="number"], input[type="text"] {
     width: 100%;
     background: var(--input-bg);
     color: var(--input-text);
@@ -156,13 +156,37 @@
   }
   .base-label b { color: var(--accent); }
 
+  /* Поиск по базе */
+  .base-search {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .base-search input {
+    flex: 1;
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .base-search .clear {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: var(--btn-grey);
+    color: #fff;
+    border: none;
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+  .base-search .clear:active { opacity: .7; }
+
   /* Таблица базы */
   .base-table {
     margin-top: 8px;
     background: var(--panel);
     border-radius: 8px;
     padding: 8px;
-    max-height: 320px;
+    max-height: 50vh;
     overflow-y: auto;
   }
   .base-table-head {
@@ -250,6 +274,11 @@
     color: var(--muted);
     text-align: center;
     padding: 12px 0;
+  }
+  .base-shown {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 4px;
   }
 
   /* Группы с перетаскиванием */
@@ -467,7 +496,14 @@
     <button class="btn btn-grey" id="btnBaseZVR">ZVR</button>
   </div>
   <div class="base-label">Активная база: <b id="activeBaseLabel">—</b></div>
+
+  <div class="base-search">
+    <input id="baseSearch" type="text" placeholder="Поиск по базе…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button class="clear" id="btnBaseSearchClear" title="Очистить поиск">✕</button>
+  </div>
+
   <div id="baseTable" class="base-table"></div>
+  <div class="base-shown" id="baseShown"></div>
   <div id="baseStatus" class="status">В базе: 0</div>
   <div class="row">
     <button class="btn btn-grey" id="btnExample">Загрузить базу</button>
@@ -532,8 +568,9 @@
     <ul>
       <li><b>«Загрузить базу»</b> — загружает файлы активной базы: для INF — <code>cfg1.dat</code>, <code>cfg2.dat</code>, <code>cfg3.dat</code>; для ZVR — <code>zvr1.dat</code>, <code>zvr2.dat</code>, <code>zvr3.dat</code>.</li>
       <li><b>«Добавить»</b> — добавит новую пустую строку <b>сверху</b> таблицы. Введите ник, выберите степень (по умолчанию 4) и нажмите <b>✓</b> или Enter. <b>✕</b> — отмена.</li>
+      <li><b>Поиск по базе</b> — введите часть ника, чтобы отфильтровать таблицу. Кнопка <b>✕</b> очищает поиск.</li>
     </ul>
-    <p>Под таблицей счётчик: <code>В базе: N</code>. После обновления страницы базу нужно загрузить заново.</p>
+    <p>Под таблицей счётчик: <code>В базе: N</code> и строка «Показано X из N» при активном поиске.</p>
 
     <h3>2. Распределение</h3>
     <ul>
@@ -627,10 +664,13 @@
   const elStatus = $('baseStatus');
   const helpOverlay = $('helpOverlay');
   const baseTable = $('baseTable');
+  const elBaseSearch = $('baseSearch');
+  const elBaseShown = $('baseShown');
 
   // Две базы
   const bases = { INF: {}, ZVR: {} };
   let activeBase = null;
+  let baseFilter = '';
 
   let lastResultLines = [];
   let currentGroups = [];
@@ -872,13 +912,33 @@
       baseTable.appendChild(row);
     }
 
-    const names = Object.keys(parsed);
-    if (names.length === 0 && !addingRow) {
+    const allNames = Object.keys(parsed);
+    const filter = baseFilter.trim().toLowerCase();
+    const names = filter
+      ? allNames.filter(n => n.toLowerCase().includes(filter))
+      : allNames;
+
+    if (allNames.length === 0 && !addingRow) {
       const empty = document.createElement('div');
       empty.className = 'empty-base';
       empty.textContent = activeBase
         ? `База ${activeBase} пуста. Нажмите «Загрузить базу» или «Добавить».`
         : 'Выберите базу: INF или ZVR.';
+      baseTable.appendChild(empty);
+      if (elBaseShown) elBaseShown.textContent = '';
+      return;
+    }
+
+    if (elBaseShown) {
+      elBaseShown.textContent = filter
+        ? `Показано ${names.length} из ${allNames.length}`
+        : '';
+    }
+
+    if (names.length === 0 && filter) {
+      const empty = document.createElement('div');
+      empty.className = 'empty-base';
+      empty.textContent = 'Никого не найдено по запросу «' + baseFilter.trim() + '»';
       baseTable.appendChild(empty);
       return;
     }
@@ -936,6 +996,8 @@
     $('btnBaseZVR').className = 'btn ' + (key === 'ZVR' ? 'btn-blue' : 'btn-grey');
 
     addingRow = false;
+    baseFilter = '';
+    if (elBaseSearch) elBaseSearch.value = '';
     renderBaseTable(getPlayers());
     updateStatus(Object.keys(getPlayers()).length, 0);
     clearResult();
@@ -1254,6 +1316,8 @@
     bases.INF = {};
     bases.ZVR = {};
     addingRow = false;
+    baseFilter = '';
+    if (elBaseSearch) elBaseSearch.value = '';
     setActiveBase(activeBase || 'INF');
   }
 
@@ -1267,6 +1331,21 @@
       if (namesTimer) clearTimeout(namesTimer);
       namesTimer = setTimeout(() => renderBaseTable(getPlayers()), 300);
     });
+
+    if (elBaseSearch) {
+      elBaseSearch.addEventListener('input', () => {
+        baseFilter = elBaseSearch.value || '';
+        renderBaseTable(getPlayers());
+      });
+    }
+    const clearBtn = $('btnBaseSearchClear');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        if (elBaseSearch) elBaseSearch.value = '';
+        baseFilter = '';
+        renderBaseTable(getPlayers());
+      });
+    }
 
     baseTable.addEventListener('copy', (e) => {
       const sel = window.getSelection();
