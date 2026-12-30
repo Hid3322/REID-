@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0b1a2e">
-<title>Распределитель рейда · INFERNO</title>
+<title>Распределитель рейда · RAID SPLIT</title>
 <style>
   :root {
     --bg: #0b1a2e;
@@ -454,6 +454,25 @@
     color: var(--muted);
     margin-top: 2px;
   }
+
+  /* Опция "Без времени" */
+  .opt-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .opt-check input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--btn-blue);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
 </style>
 </head>
 <body>
@@ -465,7 +484,7 @@
 
   <div class="crest">
     <div class="crest-line"></div>
-    <div class="crest-title">INFERNO</div>
+    <div class="crest-title">RAID SPLIT</div>
     <div class="crest-sub">Распределитель рейда</div>
     <div class="crest-author">Автор: Гризли</div>
     <div class="crest-line"></div>
@@ -473,9 +492,9 @@
 
   <label>База (ник и степень):</label>
   <div class="base-picker">
-    <button class="btn btn-grey" id="btnBaseINF">INF</button>
-    <button class="btn btn-grey" id="btnBaseZVR">ZVR</button>
-    <button class="btn btn-grey" id="btnBaseBRZ">BRZ</button>
+    <button class="btn btn-grey" id="btnBase1">База 1</button>
+    <button class="btn btn-grey" id="btnBase2">База 2</button>
+    <button class="btn btn-grey" id="btnBase3">База 3</button>
   </div>
   <div class="base-label">Активная база: <b id="activeBaseLabel">—</b></div>
 
@@ -516,6 +535,11 @@
     <button class="btn btn-grey btn-small" id="btnTest">Тест (случайные ники)</button>
   </div>
 
+  <label class="opt-check" for="optNoTime">
+    <input type="checkbox" id="optNoTime" checked>
+    Без времени в копируемом тексте (короче для чата)
+  </label>
+
   <div class="row" style="margin-top:12px">
     <button class="btn btn-blue" id="btnDistribute">Распределить</button>
     <button class="btn btn-grey" id="btnCopy">Скопировать</button>
@@ -533,7 +557,7 @@
   <div class="contact">
     <div class="contact-title">Вопросы по адаптации под ваш альянс</div>
     <div class="contact-row">
-      <div class="contact-name">[INF] Гризли</div>
+      <div class="contact-name">Гризли</div>
       <div class="contact-id">ID 36603638</div>
     </div>
     <div class="contact-extra">104 гос</div>
@@ -562,7 +586,15 @@
 (function () {
   'use strict';
 
+  // === НАЗВАНИЕ ПРОГРАММЫ (меняй здесь) ===
+  const APP_NAME = 'RAID SPLIT';
+
+  // === ДОМЕН, НА КОТОРОМ РАЗРЕШЁН ЗАПУСК ===
   const ALLOWED_HOST = 'hid3322.github.io';
+
+  // === ПОДПИСЬ ПРИ КОПИРОВАНИИ ===
+  const COPY_SIGNATURE = '\n\n— Распределено через ' + APP_NAME + ' · https://hid3322.github.io/REID/';
+
   if (location.hostname !== ALLOWED_HOST) {
     document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif;font-size:18px;">Доступ запрещён</div>';
     throw new Error('Unauthorized host');
@@ -579,9 +611,15 @@
   };
 
   const BASE_FILES = {
-    INF: ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'],
-    ZVR: ['zvr1.dat', 'zvr2.dat', 'zvr3.dat'],
-    BRZ: ['brz1.dat', 'brz2.dat', 'brz3.dat']
+    B1: ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'],
+    B2: ['zvr1.dat', 'zvr2.dat', 'zvr3.dat'],
+    B3: ['brz1.dat', 'brz2.dat', 'brz3.dat']
+  };
+
+  const BASE_LABELS = {
+    B1: 'База 1',
+    B2: 'База 2',
+    B3: 'База 3'
   };
 
   const NAME_ALIASES = {
@@ -599,9 +637,10 @@
   const baseTable = $('baseTable');
   const elBaseSearch = $('baseSearch');
   const elBaseShown = $('baseShown');
+  const optNoTime = $('optNoTime');
 
   // Три базы
-  const bases = { INF: {}, ZVR: {}, BRZ: {} };
+  const bases = { B1: {}, B2: {}, B3: {} };
   let activeBase = null;
   let baseFilter = '';
 
@@ -882,8 +921,8 @@
       const empty = document.createElement('div');
       empty.className = 'empty-base';
       empty.textContent = activeBase
-        ? `База ${activeBase} пуста. Нажмите «Загрузить базу» или «Добавить».`
-        : 'Выберите базу: INF, ZVR или BRZ.';
+        ? `База ${BASE_LABELS[activeBase]} пуста. Нажмите «Загрузить базу» или «Добавить».`
+        : 'Выберите базу: База 1, База 2 или База 3.';
       baseTable.appendChild(empty);
       if (elBaseShown) elBaseShown.textContent = '';
       return;
@@ -951,10 +990,10 @@
   function setActiveBase(key) {
     activeBase = key;
     const label = $('activeBaseLabel');
-    if (label) label.textContent = key || '—';
-    $('btnBaseINF').className = 'btn ' + (key === 'INF' ? 'btn-blue' : 'btn-grey');
-    $('btnBaseZVR').className = 'btn ' + (key === 'ZVR' ? 'btn-blue' : 'btn-grey');
-    $('btnBaseBRZ').className = 'btn ' + (key === 'BRZ' ? 'btn-blue' : 'btn-grey');
+    if (label) label.textContent = BASE_LABELS[key] || '—';
+    $('btnBase1').className = 'btn ' + (key === 'B1' ? 'btn-blue' : 'btn-grey');
+    $('btnBase2').className = 'btn ' + (key === 'B2' ? 'btn-blue' : 'btn-grey');
+    $('btnBase3').className = 'btn ' + (key === 'B3' ? 'btn-blue' : 'btn-grey');
 
     addingRow = false;
     baseFilter = '';
@@ -967,7 +1006,7 @@
   async function loadExample() {
     if (!activeBase) {
       clearResult();
-      addLine('Выберите базу: INF, ZVR или BRZ (кнопки над таблицей).', null, false, 'warn');
+      addLine('Выберите базу: База 1, База 2 или База 3 (кнопки над таблицей).', null, false, 'warn');
       return;
     }
 
@@ -993,7 +1032,7 @@
       addingRow = false;
       renderBaseTable(parsed);
       clearResult();
-      addLine(`База ${activeBase} загружена.`, null, false);
+      addLine(`База ${BASE_LABELS[activeBase]} загружена.`, null, false);
     } catch (e) {
       clearResult();
       addLine('Ошибка базы: ' + e.message, null, false, 'err');
@@ -1003,7 +1042,7 @@
   function updateBase() {
     if (!activeBase) {
       clearResult();
-      addLine('Сначала выберите базу: INF, ZVR или BRZ.', null, false, 'warn');
+      addLine('Сначала выберите базу: База 1, База 2 или База 3.', null, false, 'warn');
       return;
     }
     addingRow = true;
@@ -1025,6 +1064,16 @@
     elNames.value = picked.join('\n');
     clearResult();
     addLine(`Вставлено случайных ников: ${count}. Нажмите «Распределить».`, null, false);
+  }
+
+  // === КОМПАКТНЫЙ ФОРМАТ СТРОКИ ДЛЯ КОПИРОВАНИЯ ===
+  function formatGroupLineCompact(gi, group, stepVal) {
+    const t = formatTime(START_TIME - gi * stepVal);
+    const names = group.join(', ');
+    const head = optNoTime && optNoTime.checked
+      ? `${gi + 1}) `
+      : `${gi + 1}) ${t} — `;
+    return head + names;
   }
 
   function renderGroups() {
@@ -1105,7 +1154,8 @@
 
       elResult.appendChild(box);
 
-      lastResultLines.push(`${t} Группа ${gi + 1} (${group.length} чел.): ${group.join(', ')}`);
+      // Компактная строка для копирования
+      lastResultLines.push(formatGroupLineCompact(gi, group, stepVal));
     });
   }
 
@@ -1244,13 +1294,20 @@
     renderGroups();
   }
 
+  // Подпись добавляем только если текст короткий
+  function buildCopyText() {
+    const body = lastResultLines.join('\n');
+    if (body.length > 350) return body;
+    return body + COPY_SIGNATURE;
+  }
+
   function copyResult() {
     trackGoal('copy');
     if (lastResultLines.length === 0) {
       addLine('Нечего копировать — сначала распределите', null, false, 'warn');
       return;
     }
-    const text = lastResultLines.join('\n');
+    const text = buildCopyText();
     const done = () => addLine('Скопировано в буфер', null, false);
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
@@ -1281,13 +1338,13 @@
     elGroups.value = '8';
     elStep.value = '30';
     clearResult();
-    bases.INF = {};
-    bases.ZVR = {};
-    bases.BRZ = {};
+    bases.B1 = {};
+    bases.B2 = {};
+    bases.B3 = {};
     addingRow = false;
     baseFilter = '';
     if (elBaseSearch) elBaseSearch.value = '';
-    setActiveBase(activeBase || 'INF');
+    setActiveBase(activeBase || 'B1');
   }
 
   function init() {
@@ -1329,6 +1386,24 @@
       e.preventDefault();
     });
 
+    // Подпись при ручном копировании результата (тоже с учётом лимита)
+    elResult.addEventListener('copy', (e) => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed) return;
+      const text = sel.toString();
+      if (!text.trim()) return;
+      const payload = text.length > 350 ? text : text + COPY_SIGNATURE;
+      e.clipboardData.setData('text/plain', payload);
+      e.preventDefault();
+    });
+
+    // Переключение "Без времени" — перерисовываем результат, чтобы копируемый текст обновился
+    if (optNoTime) {
+      optNoTime.addEventListener('change', () => {
+        if (currentGroups.length > 0) renderGroups();
+      });
+    }
+
     $('btnExample').addEventListener('click', loadExample);
     $('btnSaveBase').addEventListener('click', updateBase);
     $('btnTest').addEventListener('click', loadTest);
@@ -1338,9 +1413,9 @@
     $('btnUndoRemove').addEventListener('click', undoRemove);
     $('btnRestoreAll').addEventListener('click', restoreAll);
 
-    $('btnBaseINF').addEventListener('click', () => { trackGoal('switch_base', { base: 'INF' }); setActiveBase('INF'); });
-    $('btnBaseZVR').addEventListener('click', () => { trackGoal('switch_base', { base: 'ZVR' }); setActiveBase('ZVR'); });
-    $('btnBaseBRZ').addEventListener('click', () => { trackGoal('switch_base', { base: 'BRZ' }); setActiveBase('BRZ'); });
+    $('btnBase1').addEventListener('click', () => { trackGoal('switch_base', { base: 'B1' }); setActiveBase('B1'); });
+    $('btnBase2').addEventListener('click', () => { trackGoal('switch_base', { base: 'B2' }); setActiveBase('B2'); });
+    $('btnBase3').addEventListener('click', () => { trackGoal('switch_base', { base: 'B3' }); setActiveBase('B3'); });
 
     $('modeDamage').addEventListener('click', () => setMode('damage'));
     $('modeBalance').addEventListener('click', () => setMode('balance'));
@@ -1352,8 +1427,8 @@
       if (e.target === helpOverlay) closeHelp();
     });
 
-    // стартуем с INF
-    setActiveBase('INF');
+    // стартуем с Базы 1
+    setActiveBase('B1');
   }
 
   document.addEventListener('DOMContentLoaded', init);
