@@ -157,7 +157,8 @@
   }
   .base-picker .btn {
     flex: 1;
-    padding: 10px 6px;
+    padding: 10px 4px;
+    font-size: 13px;
   }
   .base-label {
     font-size: 12px;
@@ -204,7 +205,12 @@
     font-size: 12px;
     color: var(--muted);
     margin-bottom: 6px;
-    padding: 0 4px;
+    padding: 4px;
+    position: sticky;
+    top: 0;
+    background: var(--panel);
+    z-index: 2;
+    border-radius: 6px 6px 0 0;
   }
   .base-table-head .col-name { flex: 1; }
   .base-table-head .col-num {
@@ -454,25 +460,6 @@
     color: var(--muted);
     margin-top: 2px;
   }
-
-  /* Опция "Без времени" */
-  .opt-check {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-top: 10px;
-    font-size: 13px;
-    color: var(--muted);
-    cursor: pointer;
-    user-select: none;
-  }
-  .opt-check input {
-    width: 18px;
-    height: 18px;
-    accent-color: var(--btn-blue);
-    cursor: pointer;
-    flex-shrink: 0;
-  }
 </style>
 </head>
 <body>
@@ -492,9 +479,9 @@
 
   <label>База (ник и степень):</label>
   <div class="base-picker">
-    <button class="btn btn-grey" id="btnBase1">База 1</button>
-    <button class="btn btn-grey" id="btnBase2">База 2</button>
-    <button class="btn btn-grey" id="btnBase3">База 3</button>
+    <button class="btn btn-grey" id="btnBase1">База 1 · INF</button>
+    <button class="btn btn-grey" id="btnBase2">База 2 · ZVR</button>
+    <button class="btn btn-grey" id="btnBase3">База 3 · BRZ</button>
   </div>
   <div class="base-label">Активная база: <b id="activeBaseLabel">—</b></div>
 
@@ -534,11 +521,6 @@
   <div class="small-row">
     <button class="btn btn-grey btn-small" id="btnTest">Тест (случайные ники)</button>
   </div>
-
-  <label class="opt-check" for="optNoTime">
-    <input type="checkbox" id="optNoTime" checked>
-    Без времени в копируемом тексте (короче для чата)
-  </label>
 
   <div class="row" style="margin-top:12px">
     <button class="btn btn-blue" id="btnDistribute">Распределить</button>
@@ -617,9 +599,9 @@
   };
 
   const BASE_LABELS = {
-    B1: 'База 1',
-    B2: 'База 2',
-    B3: 'База 3'
+    B1: 'База 1 (INF)',
+    B2: 'База 2 (ZVR)',
+    B3: 'База 3 (BRZ)'
   };
 
   const NAME_ALIASES = {
@@ -637,7 +619,6 @@
   const baseTable = $('baseTable');
   const elBaseSearch = $('baseSearch');
   const elBaseShown = $('baseShown');
-  const optNoTime = $('optNoTime');
 
   // Три базы
   const bases = { B1: {}, B2: {}, B3: {} };
@@ -856,6 +837,19 @@
   function renderBaseTable(parsed) {
     baseTable.innerHTML = '';
 
+    const allNames = Object.keys(parsed);
+    const filter = baseFilter.trim().toLowerCase();
+    const names = filter
+      ? allNames.filter(n => n.toLowerCase().includes(filter))
+      : allNames;
+
+    const info = document.createElement('div');
+    info.className = 'base-shown';
+    info.style.marginBottom = '6px';
+    info.style.padding = '0 4px';
+    info.textContent = `В базе: ${allNames.length}` + (filter ? ` · показано: ${names.length}` : '');
+    baseTable.appendChild(info);
+
     if (addingRow) {
       const row = document.createElement('div');
       row.className = 'base-row';
@@ -910,12 +904,6 @@
 
       baseTable.appendChild(row);
     }
-
-    const allNames = Object.keys(parsed);
-    const filter = baseFilter.trim().toLowerCase();
-    const names = filter
-      ? allNames.filter(n => n.toLowerCase().includes(filter))
-      : allNames;
 
     if (allNames.length === 0 && !addingRow) {
       const empty = document.createElement('div');
@@ -1066,14 +1054,10 @@
     addLine(`Вставлено случайных ников: ${count}. Нажмите «Распределить».`, null, false);
   }
 
-  // === КОМПАКТНЫЙ ФОРМАТ СТРОКИ ДЛЯ КОПИРОВАНИЯ ===
+  // === ФОРМАТ СТРОКИ ДЛЯ КОПИРОВАНИЯ: "00:30 — Ник1, Ник2, Ник3" ===
   function formatGroupLineCompact(gi, group, stepVal) {
     const t = formatTime(START_TIME - gi * stepVal);
-    const names = group.join(', ');
-    const head = optNoTime && optNoTime.checked
-      ? `${gi + 1}) `
-      : `${gi + 1}) ${t} — `;
-    return head + names;
+    return t + ' — ' + group.join(', ');
   }
 
   function renderGroups() {
@@ -1154,7 +1138,6 @@
 
       elResult.appendChild(box);
 
-      // Компактная строка для копирования
       lastResultLines.push(formatGroupLineCompact(gi, group, stepVal));
     });
   }
@@ -1386,7 +1369,7 @@
       e.preventDefault();
     });
 
-    // Подпись при ручном копировании результата (тоже с учётом лимита)
+    // Подпись при ручном копировании результата
     elResult.addEventListener('copy', (e) => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) return;
@@ -1396,13 +1379,6 @@
       e.clipboardData.setData('text/plain', payload);
       e.preventDefault();
     });
-
-    // Переключение "Без времени" — перерисовываем результат, чтобы копируемый текст обновился
-    if (optNoTime) {
-      optNoTime.addEventListener('change', () => {
-        if (currentGroups.length > 0) renderGroups();
-      });
-    }
 
     $('btnExample').addEventListener('click', loadExample);
     $('btnSaveBase').addEventListener('click', updateBase);
