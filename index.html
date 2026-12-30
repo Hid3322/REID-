@@ -359,31 +359,12 @@
     font-size: 14px;
     line-height: 1.5;
   }
-  .modal h2 {
-    font-size: 16px;
-    margin: 0 0 10px;
-    color: #fff;
+  .modal iframe {
+    width: 100%;
+    border: none;
+    display: block;
+    min-height: 60vh;
   }
-  .modal h3 {
-    font-size: 14px;
-    margin: 14px 0 4px;
-    color: var(--accent);
-  }
-  .modal p { margin: 4px 0; }
-  .modal ul { margin: 4px 0 4px 18px; padding: 0; }
-  .modal li { margin: 2px 0; }
-  .modal code {
-    background: rgba(255,255,255,0.08);
-    padding: 1px 5px;
-    border-radius: 4px;
-    font-size: 13px;
-  }
-  .modal .close-row {
-    margin-top: 16px;
-    display: flex;
-    justify-content: flex-end;
-  }
-  .modal .btn { padding: 8px 16px; font-size: 14px; }
 
   /* Гербовая подпись сверху */
   .crest {
@@ -465,19 +446,6 @@
     font-size: 12px;
     color: var(--muted);
     margin-top: 2px;
-  }
-
-  /* Пример в инструкции */
-  .modal pre {
-    background: rgba(255,255,255,0.06);
-    padding: 8px 10px;
-    border-radius: 8px;
-    font-size: 13px;
-    line-height: 1.45;
-    white-space: pre-wrap;
-    margin: 6px 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    color: var(--text);
   }
 </style>
 </head>
@@ -563,72 +531,7 @@
 </div>
 
 <div class="modal-overlay" id="helpOverlay">
-  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
-    <h2 id="helpTitle">📖 Инструкция</h2>
-
-    <h3>1. Заполнение базы</h3>
-    <p>База — таблица, где у каждого ника справа указана <b>степень</b> (1–6). Чем меньше число — тем сильнее игрок (1 — самый сильный).</p>
-    <p>Доступны три базы: <b>INF</b>, <b>ZVR</b> и <b>BRZ</b>. Переключайтесь кнопками над таблицей — активная подсвечена синим.</p>
-    <ul>
-      <li><b>«Загрузить базу»</b> — для INF грузит <code>cfg1.dat</code>, <code>cfg2.dat</code>, <code>cfg3.dat</code>; для ZVR — <code>zvr1.dat</code>, <code>zvr2.dat</code>, <code>zvr3.dat</code>; для BRZ — <code>brz1.dat</code>, <code>brz2.dat</code>, <code>brz3.dat</code>.</li>
-      <li><b>«Добавить»</b> — добавит новую пустую строку <b>сверху</b> таблицы. Введите ник, выберите степень (по умолчанию 4) и нажмите <b>✓</b> или Enter. <b>✕</b> — отмена.</li>
-      <li><b>Поиск по базе</b> — введите часть ника, чтобы отфильтровать таблицу. Кнопка <b>✕</b> очищает поиск.</li>
-    </ul>
-    <p>Под таблицей счётчик: <code>В базе: N</code> и строка «Показано X из N» при активном поиске.</p>
-
-    <h3>2. Распределение</h3>
-    <ul>
-      <li>В поле <b>«Ники для распределения»</b> вставьте ники — по одному на строку.</li>
-      <li>Укажите <b>«Групп»</b> (по умолчанию 8) и <b>«Шаг (сек)»</b> (по умолчанию 30).</li>
-      <li>Выберите режим:
-        <ul>
-          <li><b>Урон</b> — сильные (степени 1–2) собираются в первые 2 группы, остальные добиваются по минимуму.</li>
-          <li><b>Баланс</b> — сильные равномерно распределяются по кругу, остальные добиваются по минимуму.</li>
-          <li><b>Ровное</b> — все игроки распределяются по кругу без учёта степени.</li>
-        </ul>
-      </li>
-      <li>Нажмите <b>«Распределить»</b>.</li>
-    </ul>
-    <p>Время старта: первая группа — <code>30:00</code>, каждая следующая — минус шаг (например, <code>29:30</code>, <code>29:00</code> …).</p>
-
-    <h3>3. Если ника нет в базе</h3>
-    <p>Под результатом появится предупреждение: <code>Нет в базе: «ирис» — возможно: Ирбис</code></p>
-    <ul>
-      <li>Предложенные ники выделены <b>синим пунктиром</b> и кликабельны.</li>
-      <li><b>Нажмите на нужный</b> — он заменится в списке ников, и распределение перезапустится автоматически.</li>
-      <li>Для нестандартных ников (например, <code>З ө л ө ŧ ө й</code>) работает автозамена на <code>Золотой</code>.</li>
-    </ul>
-    <p>Если подходящего варианта нет — ник пропускается, а в предупреждении остаётся сообщение.</p>
-
-    <h3>4. Ручная правка результата</h3>
-    <p>Ники внутри групп можно <b>перетаскивать</b> между группами (захватить и перенести). Крестик <b>✕</b> на чипе удаляет ник из распределения. Счётчики групп и результат для копирования обновляются автоматически.</p>
-    <p>Кнопки <b>«Отменить удаление»</b> (откат последнего удаления) и <b>«Вернуть всех»</b> (возврат к исходному распределению) помогают откатить правки.</p>
-
-    <h3>5. Копирование результата</h3>
-    <p>Нажмите <b>«Скопировать»</b> — в буфер обмена попадёт только блок групп (без служебных предупреждений). Удобно вставлять в чат.</p>
-    <p><b>Пример скопированной группы:</b></p>
-    <pre>30:00 Группа 1 (5 чел.): Ирбис, Золотой, Рейзел, Лорд, Райдзин
-29:30 Группа 2 (5 чел.): Гризли, Феникс, Тень, Вихрь, Сокол</pre>
-
-    <h3>6. Сброс</h3>
-    <p><b>«Сбросить»</b> очищает все поля, все базы и результат. Используйте, если нужно начать с нуля.</p>
-
-    <h3>7. Дополнительно</h3>
-    <ul>
-      <li><b>«Тест (случайные ники)»</b> — вставит до 15 случайных ников из активной базы в поле распределения. Удобно для проверки.</li>
-      <li><b>Чекбоксы в базе</b> — отмечают ники, которые нужно быстро добавить/убрать из списка распределения.</li>
-    </ul>
-
-    <h3>Частые вопросы</h3>
-    <p><b>Почему ник не распознаётся?</b><br>Проверьте, что он точно совпадает с активной базой (регистр, пробелы, спецсимволы). Используйте подсказки с синими никами.</p>
-    <p><b>Куда делась база после обновления страницы?</b><br>Базы не сохраняются между сессиями — после перезагрузки их нужно загрузить/заполнить заново.</p>
-    <p><b>Можно ли изменить число групп и шаг?</b><br>Да, просто введите другие значения перед нажатием «Распределить».</p>
-    <p><b>Что значит «Групп не может быть больше, чем ников»?</b><br>Это ошибка: уменьшите число групп или добавьте больше ников.</p>
-
-    <div class="close-row">
-      <button class="btn btn-blue" id="btnHelpClose">Закрыть</button>
-    </div>
-  </div>
+  <div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"></div>
 </div>
 
 <script>
@@ -668,6 +571,7 @@
   const elResult = $('result');
   const elStatus = $('baseStatus');
   const helpOverlay = $('helpOverlay');
+  const helpModal = $('helpModal');
   const baseTable = $('baseTable');
   const elBaseSearch = $('baseSearch');
   const elBaseShown = $('baseShown');
@@ -691,8 +595,29 @@
     if (activeBase) bases[activeBase] = obj;
   }
 
-  function openHelp() { helpOverlay.classList.add('open'); }
-  function closeHelp() { helpOverlay.classList.remove('open'); }
+  let helpLoaded = false;
+
+  function openHelp() {
+    if (!helpLoaded) {
+      const iframe = document.createElement('iframe');
+      iframe.src = 'help.html';
+      iframe.style.border = 'none';
+      iframe.style.width = '100%';
+      iframe.style.minHeight = '60vh';
+      iframe.style.display = 'block';
+      helpModal.appendChild(iframe);
+      helpLoaded = true;
+    }
+    helpOverlay.classList.add('open');
+  }
+
+  function closeHelp() {
+    helpOverlay.classList.remove('open');
+  }
+
+  window.addEventListener('message', (e) => {
+    if (e.data && e.data.type === 'closeHelp') closeHelp();
+  });
 
   function setMode(m) {
     mode = m;
