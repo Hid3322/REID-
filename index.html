@@ -964,11 +964,4 @@
     div.className = 'warn';
     div.appendChild(document.createTextNode(`Нет в базе: «${unknownName}» · `));
     const addSpan = document.createElement('span');
-    addSpan.className = 'suggest';
-    addSpan.textContent = '＋ добавить в базу';
-    addSpan.addEventListener('click', () => promptAddToBase(unknownName));
-    div.appendChild(addSpan);
-    elResult.appendChild(div);
-  }
-
-  function
+  
