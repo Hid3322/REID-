@@ -352,7 +352,7 @@
     background: rgba(126,200,255,0.1);
   }
 
-  /* Модальное окно инструкции */
+  /* Модальное окно */
   .modal-overlay {
     position: fixed;
     inset: 0;
@@ -418,6 +418,101 @@
     color: var(--muted);
     margin-top: 6px;
   }
+  .crest-aliance {
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-top: 4px;
+    font-weight: 600;
+  }
+  .crest-aliance .fire-name {
+    color: #ff3c00;
+    font-weight: 800;
+    text-shadow:
+      0 0 6px #ff6a00,
+      0 0 12px #ff3c00,
+      0 0 20px #ff8a00;
+    animation: fireFlicker 1.4s infinite alternate ease-in-out;
+  }
+  @keyframes fireFlicker {
+    0% {
+      text-shadow:
+        0 0 6px #ff6a00,
+        0 0 12px #ff3c00,
+        0 0 20px #ff8a00;
+      opacity: 1;
+    }
+    50% {
+      text-shadow:
+        0 0 8px #ff8a00,
+        0 0 16px #ff4500,
+        0 0 26px #ffd200;
+      opacity: .92;
+    }
+    100% {
+      text-shadow:
+        0 0 5px #ff3c00,
+        0 0 10px #ff6a00,
+        0 0 18px #ff8a00;
+      opacity: 1;
+    }
+  }
+
+  /* Кнопка "Что нового" */
+  .changelog-btn {
+    position: relative;
+    display: inline-block;
+    margin: 0 0 10px;
+    padding: 6px 12px;
+    border-radius: 20px;
+    background: rgba(255, 138, 0, 0.15);
+    border: 1px solid rgba(255, 138, 0, 0.45);
+    color: #ffd200;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: .5px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .changelog-btn:active { opacity: .75; }
+  .changelog-btn .dot {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #ff6a00;
+    margin-left: 6px;
+    box-shadow: 0 0 8px #ff6a00;
+    vertical-align: middle;
+  }
+  .changelog-list {
+    margin: 0;
+    padding-left: 18px;
+  }
+  .changelog-list li {
+    margin-bottom: 8px;
+  }
+  .changelog-ver {
+    font-size: 12px;
+    color: var(--muted);
+    margin-top: 14px;
+    letter-spacing: .5px;
+  }
+  .changelog-close {
+    display: block;
+    margin: 14px auto 0;
+    padding: 10px 24px;
+    border-radius: 8px;
+    background: var(--btn-blue);
+    color: #fff;
+    border: none;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .changelog-close:active { opacity: .75; }
 
   /* Контактный блок */
   .contact {
@@ -475,8 +570,13 @@
     <div class="crest-title">RAID SPLIT</div>
     <div class="crest-sub">Распределитель рейда</div>
     <div class="crest-author">Автор: Гризли</div>
+    <div class="crest-aliance">Разработано для альянса <span class="fire-name">INFERNO</span> 🔥</div>
     <div class="crest-line"></div>
   </div>
+
+  <button class="changelog-btn" id="btnChangelog">
+    🆕 Что нового <span class="dot" id="changelogDot"></span>
+  </button>
 
   <label>База (ник и степень):</label>
   <div class="base-picker">
@@ -551,37 +651,34 @@
   <div class="modal" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"></div>
 </div>
 
-<!-- Yandex.Metrika counter -->
-<script type="text/javascript">
-    (function(m,e,t,r,i,k,a){
-        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
-        m[i].l=1*new Date();
-        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
-        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
-    })(window, document,'script', 'https://mc.yandex.ru/metrika/tag.js?id=116421850', 'ym');
-
-    ym(116421850, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
-</script>
-<noscript><div><img src="https://mc.yandex.ru/watch/116421850" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
-<!-- /Yandex.Metrika counter -->
-
 <script>
 (function () {
   'use strict';
 
-  // === НАЗВАНИЕ ПРОГРАММЫ (меняй здесь) ===
   const APP_NAME = 'RAID SPLIT';
-
-  // === ДОМЕН, НА КОТОРОМ РАЗРЕШЁН ЗАПУСК ===
-  const ALLOWED_HOST = 'hid3322.github.io';
-
-  // === ПОДПИСЬ ПРИ КОПИРОВАНИИ ===
   const COPY_SIGNATURE = '\n\n— Распределено через ' + APP_NAME + ' · https://hid3322.github.io/REID/';
 
-  if (location.hostname !== ALLOWED_HOST) {
-    document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#fff;font-family:sans-serif;font-size:18px;">Доступ запрещён</div>';
-    throw new Error('Unauthorized host');
-  }
+  const APP_VERSION = '1.1.0';
+  const CHANGELOG = [
+    {
+      version: '1.1.0',
+      date: '2026-01-01',
+      items: [
+        'Добавлена возможность добавлять нераспознанные ники прямо в базу (с выбором степени 1–6).',
+        'Улучшены подсказки для похожих ников.'
+      ]
+    },
+    {
+      version: '1.0.0',
+      date: '2025-12-20',
+      items: [
+        'Первый выпуск RAID SPLIT.',
+        'Три базы: INF, ZVR, BRZ.',
+        'Режимы распределения: Урон, Баланс, Ровное.',
+        'Перетаскивание ников между группами.'
+      ]
+    }
+  ];
 
   const START_TIME = 30 * 60;
   const SIMILAR_CUTOFF = 0.6;
@@ -621,7 +718,6 @@
   const elBaseSearch = $('baseSearch');
   const elBaseShown = $('baseShown');
 
-  // Три базы
   const bases = { B1: {}, B2: {}, B3: {} };
   let activeBase = null;
   let baseFilter = '';
@@ -1412,6 +1508,33 @@
     setActiveBase(activeBase || 'B1');
   }
 
+  // === ЧТО НОВОГО ===
+  function renderChangelog() {
+    let html = '<h3 id="helpTitle" style="margin-top:0">Что нового</h3>';
+    CHANGELOG.forEach(entry => {
+      html += `<div class="changelog-ver">Версия ${entry.version} · ${entry.date}</div>`;
+      html += '<ul class="changelog-list">';
+      entry.items.forEach(it => {
+        html += `<li>${it}</li>`;
+      });
+      html += '</ul>';
+    });
+    html += '<button class="changelog-close" id="changelogCloseBtn">Понятно</button>';
+    return html;
+  }
+
+  function openChangelog() {
+    helpModal.innerHTML = renderChangelog();
+    helpOverlay.classList.add('open');
+    const closeBtn = document.getElementById('changelogCloseBtn');
+    if (closeBtn) closeBtn.addEventListener('click', closeHelp);
+    try {
+      localStorage.setItem('raid_split_seen_version', APP_VERSION);
+    } catch (e) {}
+    const dot = document.getElementById('changelogDot');
+    if (dot) dot.style.display = 'none';
+  }
+
   function init() {
     renderBaseTable({});
     updateStatus(0, 0);
@@ -1483,6 +1606,19 @@
     helpOverlay.addEventListener('click', (e) => {
       if (e.target === helpOverlay) closeHelp();
     });
+
+    $('btnChangelog').addEventListener('click', openChangelog);
+
+    try {
+      const seen = localStorage.getItem('raid_split_seen_version');
+      const dot = document.getElementById('changelogDot');
+      if (seen !== APP_VERSION) {
+        if (dot) dot.style.display = 'inline-block';
+        setTimeout(openChangelog, 400);
+      } else {
+        if (dot) dot.style.display = 'none';
+      }
+    } catch (e) {}
 
     setActiveBase('B1');
   }
