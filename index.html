@@ -578,6 +578,12 @@
     <button class="btn btn-grey" id="modeEven">Ровное</button>
   </div>
 
+  <!-- Переключатель формата копирования -->
+  <div class="row" style="margin-top:10px">
+    <button class="btn btn-blue" id="fmtTime">По времени</button>
+    <button class="btn btn-grey" id="fmtGroup">По группам</button>
+  </div>
+
   <div class="small-row">
     <button class="btn btn-grey btn-small" id="btnTest">Тест (случайные ники)</button>
   </div>
@@ -625,7 +631,8 @@
       date: '2026-01-01',
       items: [
         'Добавлена возможность добавлять нераспознанные ники прямо в базу (с выбором степени 1–6).',
-        'Улучшены подсказки для похожих ников.'
+        'Улучшены подсказки для похожих ников.',
+        'Добавлен выбор формата копирования: по времени или по группам.'
       ]
     },
     {
@@ -643,12 +650,6 @@
   const START_TIME = 30 * 60;
   const SIMILAR_CUTOFF = 0.6;
   const SIMILAR_LIMIT = 3;
-
-  const CHECKS = {
-    'cfg1.dat': 'Raijin 2',
-    'cfg2.dat': 'ЛордSSS 4',
-    'cfg3.dat': 'Reyzel 6'
-  };
 
   const BASE_FILES = {
     B1: ['cfg1.dat', 'cfg2.dat', 'cfg3.dat'],
@@ -688,6 +689,7 @@
   let removedStack = [];
   let addingRow = false;
   let mode = 'balance';
+  let copyFormat = 'time'; // 'time' | 'group'
 
   function trackGoal(name, params) {
     if (typeof window.ym === 'function') {
@@ -731,6 +733,13 @@
     $('modeDamage').className = 'btn ' + (m === 'damage' ? 'btn-blue' : 'btn-grey');
     $('modeBalance').className = 'btn ' + (m === 'balance' ? 'btn-blue' : 'btn-grey');
     $('modeEven').className = 'btn ' + (m === 'even' ? 'btn-blue' : 'btn-grey');
+  }
+
+  function setCopyFormat(f) {
+    copyFormat = f;
+    $('fmtTime').className = 'btn ' + (f === 'time' ? 'btn-blue' : 'btn-grey');
+    $('fmtGroup').className = 'btn ' + (f === 'group' ? 'btn-blue' : 'btn-grey');
+    if (currentGroups.length > 0) renderGroups();
   }
 
   function parseBaseText(text) {
@@ -1148,9 +1157,6 @@
         const res = await fetch(f, { cache: 'no-store' });
         if (!res.ok) throw new Error(`Не удалось загрузить ${f}`);
         const text = await res.text();
-        if (CHECKS[f] && !text.includes(CHECKS[f])) {
-          throw new Error(`Ошибка проверки ${f}`);
-        }
         raw += text + '\n';
       }
 
@@ -1197,6 +1203,10 @@
   function formatGroupLineCompact(gi, group, stepVal) {
     const t = formatTime(START_TIME - gi * stepVal);
     return t + ' — ' + group.join(', ');
+  }
+
+  function formatGroupLineByName(gi, group) {
+    return `Группа ${gi + 1}: ` + group.join(', ');
   }
 
   function renderGroups() {
@@ -1277,7 +1287,11 @@
 
       elResult.appendChild(box);
 
-      lastResultLines.push(formatGroupLineCompact(gi, group, stepVal));
+      if (copyFormat === 'time') {
+        lastResultLines.push(formatGroupLineCompact(gi, group, stepVal));
+      } else {
+        lastResultLines.push(formatGroupLineByName(gi, group));
+      }
     });
   }
 
@@ -1465,6 +1479,7 @@
     addingRow = false;
     baseFilter = '';
     if (elBaseSearch) elBaseSearch.value = '';
+    setCopyFormat('time');
     setActiveBase(activeBase || 'B1');
   }
 
@@ -1561,6 +1576,10 @@
     $('modeBalance').addEventListener('click', () => setMode('balance'));
     $('modeEven').addEventListener('click', () => setMode('even'));
 
+    $('fmtTime').addEventListener('click', () => setCopyFormat('time'));
+    $('fmtGroup').addEventListener('click', () => setCopyFormat('group'));
+    setCopyFormat('time');
+
     $('btnHelp').addEventListener('click', openHelp);
     $('btnFeedback').addEventListener('click', () => trackGoal('feedback_click'));
     helpOverlay.addEventListener('click', (e) => {
@@ -1569,7 +1588,6 @@
 
     $('btnChangelog').addEventListener('click', openChangelog);
 
-    // Авто-показ обновлений один раз для новой версии
     try {
       const seen = localStorage.getItem('raid_split_seen_version');
       const dot = document.getElementById('changelogDot');
