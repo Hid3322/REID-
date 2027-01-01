@@ -558,7 +558,7 @@
         m[i].l=1*new Date();
         for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
         k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
-    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=116421850', 'ym');
+    })(window, document,'script', 'https://mc.yandex.ru/metrika/tag.js?id=116421850', 'ym');
 
     ym(116421850, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
 </script>
@@ -804,7 +804,90 @@
       span.addEventListener('click', () => replaceUnknown(unknownName, s));
       div.appendChild(span);
     });
+    div.appendChild(document.createTextNode(' · '));
+    const addSpan = document.createElement('span');
+    addSpan.className = 'suggest';
+    addSpan.textContent = '＋ добавить в базу';
+    addSpan.addEventListener('click', () => promptAddToBase(unknownName));
+    div.appendChild(addSpan);
     elResult.appendChild(div);
+  }
+
+  function addUnknownLine(unknownName) {
+    const div = document.createElement('div');
+    div.className = 'warn';
+    div.appendChild(document.createTextNode(`Нет в базе: «${unknownName}» · `));
+    const addSpan = document.createElement('span');
+    addSpan.className = 'suggest';
+    addSpan.textContent = '＋ добавить в базу';
+    addSpan.addEventListener('click', () => promptAddToBase(unknownName));
+    div.appendChild(addSpan);
+    elResult.appendChild(div);
+  }
+
+  function promptAddToBase(unknownName) {
+    if (!activeBase) {
+      addLine('Сначала выберите базу: INF, ZVR или BRZ.', null, false, 'warn');
+      return;
+    }
+
+    let val = null;
+    try {
+      val = window.prompt(`Добавить «${unknownName}» в базу ${BASE_LABELS[activeBase]}?\nВведите степень (1–6):`, '4');
+    } catch (e) {
+      val = null;
+    }
+
+    if (val === null) {
+      renderInlineDegreePicker(unknownName);
+      return;
+    }
+
+    const deg = parseInt(val, 10);
+    if (!(deg >= 1 && deg <= 6)) {
+      addLine('Степень должна быть от 1 до 6. Ник не добавлен.', null, false, 'err');
+      return;
+    }
+
+    finishAddToBase(unknownName, String(deg));
+  }
+
+  function renderInlineDegreePicker(unknownName) {
+    const div = document.createElement('div');
+    div.className = 'warn';
+    div.appendChild(document.createTextNode(`Степень для «${unknownName}»: `));
+    for (let i = 1; i <= 6; i++) {
+      const b = document.createElement('span');
+      b.className = 'suggest';
+      b.textContent = String(i);
+      b.style.marginRight = '6px';
+      b.addEventListener('click', () => {
+        finishAddToBase(unknownName, String(i));
+      });
+      div.appendChild(b);
+    }
+    const cancel = document.createElement('span');
+    cancel.className = 'suggest';
+    cancel.textContent = 'отмена';
+    cancel.addEventListener('click', () => div.remove());
+    div.appendChild(cancel);
+    elResult.appendChild(div);
+  }
+
+  function finishAddToBase(name, degree) {
+    if (!activeBase) return;
+    const players = getPlayers();
+    if (Object.prototype.hasOwnProperty.call(players, name)) {
+      addLine(`«${name}» уже есть в базе (степень ${players[name]}).`, null, false, 'warn');
+      return;
+    }
+    players[name] = degree;
+    updateStatus(Object.keys(players).length, 0);
+    renderBaseTable(players);
+    addLine(`Добавлено в базу ${BASE_LABELS[activeBase]}: «${name}» (степень ${degree}).`, null, false);
+    if (elNames.value.trim()) {
+      distribute();
+    }
   }
 
   function replaceUnknown(unknownName, correctName) {
@@ -1055,7 +1138,6 @@
     addLine(`Вставлено случайных ников: ${count}. Нажмите «Распределить».`, null, false);
   }
 
-  // === ФОРМАТ СТРОКИ ДЛЯ КОПИРОВАНИЯ: "00:30 — Ник1, Ник2, Ник3" ===
   function formatGroupLineCompact(gi, group, stepVal) {
     const t = formatTime(START_TIME - gi * stepVal);
     return t + ' — ' + group.join(', ');
@@ -1172,7 +1254,7 @@
       for (const name of unknownUnique) {
         const similar = findSimilar(name, candidates);
         if (similar.length > 0) addSimilarLine(name, similar);
-        else addLine(`Нет в базе: «${name}»`, null, false, 'warn');
+        else addUnknownLine(name);
       }
     }
 
@@ -1278,7 +1360,6 @@
     renderGroups();
   }
 
-  // Подпись добавляем только если текст короткий
   function buildCopyText() {
     const body = lastResultLines.join('\n');
     if (body.length > 350) return body;
@@ -1370,7 +1451,6 @@
       e.preventDefault();
     });
 
-    // Подпись при ручном копировании результата
     elResult.addEventListener('copy', (e) => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed) return;
@@ -1404,7 +1484,6 @@
       if (e.target === helpOverlay) closeHelp();
     });
 
-    // стартуем с INF
     setActiveBase('B1');
   }
 
