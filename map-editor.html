@@ -84,6 +84,20 @@
   #renameBox .row button { flex:1; }
   #renameBox .row .danger { background:#dc2626; }
   #renameBox .row .danger:hover { background:#b91c1c; }
+
+  #savedToast {
+    position:fixed; bottom:14px; right:14px;
+    background:rgba(16,185,129,0.95);
+    color:#fff;
+    padding:6px 12px;
+    border-radius:6px;
+    font-size:12px;
+    opacity:0;
+    transition:opacity .25s;
+    pointer-events:none;
+    z-index:200;
+  }
+  #savedToast.show { opacity:1; }
 </style>
 </head>
 <body>
@@ -111,6 +125,8 @@
   <div id="hint">Клик — выделить/переименовать · Delete — удалить · Тянуть — переместить · Колесо/пинч — зум · Тянуть фон — панорама</div>
 </div>
 
+<div id="savedToast">Сохранено</div>
+
 <div id="renameModal">
   <div id="renameBox">
     <h3>Объект</h3>
@@ -127,6 +143,7 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const wrap = document.getElementById('canvasWrap');
+const toast = document.getElementById('savedToast');
 
 const CELL = 50;
 const PALETTE = ['#3b82f6','#ef4444','#10b981','#f59e0b','#a855f7','#ec4899','#06b6d4','#eab308'];
@@ -138,12 +155,50 @@ const TYPES = {
   castle: { size: 6, block: 3, color: '#a855f7', label: 'Замок' }
 };
 
+const STORAGE_KEY = 'cityPlanner6';
+
 let scale = 1, offsetX = 0, offsetY = 0;
 let objects = [];
 let draggingObj = null, dragStart = null, panning = false, lastMouse = {x:0,y:0};
 let selectedObj = null, modalObj = null;
 let downPos = null, downTime = 0, movedDuringDown = false;
 let longPressTimer = null;
+
+let saveTimer = null;
+function showToast() {
+  toast.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => toast.classList.remove('show'), 1200);
+}
+
+// Автосохранение с задержкой, чтобы не дёргать localStorage на каждый пиксель
+function autoSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY }));
+      showToast();
+    } catch (e) {}
+  }, 300);
+}
+
+function loadFromStorage(silent) {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw);
+    objects = data.objects || [];
+    scale = data.scale || 1;
+    offsetX = data.offsetX || 0;
+    offsetY = data.offsetY || 0;
+    selectedObj = null;
+    draw();
+    if (!silent) alert('Загружено из сохранения');
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 function resizeCanvas() {
   const rect = wrap.getBoundingClientRect();
@@ -242,6 +297,7 @@ function addObject(type) {
     });
   }
   draw();
+  autoSave();
 }
 
 function draw() {
@@ -329,6 +385,7 @@ function confirmRename() {
     if (v) modalObj.name = v;
   }
   closeModal();
+  autoSave();
 }
 function deleteFromModal() {
   if (modalObj) {
@@ -336,6 +393,7 @@ function deleteFromModal() {
     if (selectedObj && selectedObj.id === modalObj.id) selectedObj = null;
   }
   closeModal();
+  autoSave();
 }
 function deleteObject(o) {
   if (o.type === 'castle') objects = objects.filter(x => x.parentId !== o.id);
@@ -346,6 +404,7 @@ function deleteSelected() {
   deleteObject(selectedObj);
   selectedObj = null;
   draw();
+  autoSave();
 }
 function cancelRename() { closeModal(); }
 function closeModal() {
@@ -365,6 +424,7 @@ addEventListener('keydown', e => {
     deleteObject(selectedObj);
     selectedObj = null;
     draw();
+    autoSave();
   }
 });
 
@@ -381,6 +441,7 @@ canvas.addEventListener('wheel', e => {
   offsetX += (worldAfter.x - worldBefore.x) * CELL * scale;
   offsetY += (worldAfter.y - worldBefore.y) * CELL * scale;
   draw();
+  autoSave();
 }, { passive: false });
 
 function canvasXY(e) {
@@ -437,6 +498,7 @@ canvas.addEventListener('mousemove', e => {
 
 canvas.addEventListener('mouseup', () => {
   if (draggingObj && !movedDuringDown && Date.now() - downTime < 500) openRename(draggingObj);
+  if (draggingObj || panning) autoSave();
   draggingObj = null; panning = false; downPos = null;
 });
 
@@ -525,19 +587,22 @@ canvas.addEventListener('touchmove', e => {
 
 canvas.addEventListener('touchend', () => {
   clearTimeout(longPressTimer);
+  if (draggingObj || panning || pinchStart) autoSave();
   draggingObj = null; panning = false; pinchStart = null;
   touchStartPos = null; touchMoved = false;
 });
 
 function save() {
-  localStorage.setItem('cityPlanner6', JSON.stringify({ objects, scale, offsetX, offsetY }));
-  alert('Сохранено в браузере');
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY }));
+    showToast();
+    alert('Сохранено в браузере');
+  } catch (e) {
+    alert('Не удалось сохранить');
+  }
 }
 function load() {
-  const data = JSON.parse(localStorage.getItem('cityPlanner6') || 'null');
-  if (!data) return alert('Нет сохранений');
-  objects = data.objects; scale = data.scale; offsetX = data.offsetX; offsetY = data.offsetY;
-  selectedObj = null; draw();
+  if (!loadFromStorage(false)) alert('Нет сохранений');
 }
 
 function exportFile() {
@@ -558,7 +623,9 @@ function importFile(event) {
       const data = JSON.parse(reader.result);
       objects = data.objects || [];
       scale = data.scale || 1; offsetX = data.offsetX || 0; offsetY = data.offsetY || 0;
-      selectedObj = null; draw();
+      selectedObj = null;
+      draw();
+      autoSave();
     } catch (e) { alert('Ошибка чтения файла'); }
     event.target.value = '';
   };
@@ -580,18 +647,36 @@ function reset() {
   if (confirm('Сбросить всё?')) {
     objects = []; selectedObj = null;
     scale = 1; offsetX = 0; offsetY = 0;
+    try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
     draw();
   }
 }
 
-if (location.hash.startsWith('#data=')) {
-  try {
-    const data = JSON.parse(decodeURIComponent(atob(location.hash.slice(6))));
-    objects = data.objects; scale = data.scale; offsetX = data.offsetX; offsetY = data.offsetY;
-  } catch(e) {}
+// Загрузка из ссылки-шаринга, если есть
+function tryHashLoad() {
+  if (location.hash.startsWith('#data=')) {
+    try {
+      const data = JSON.parse(decodeURIComponent(atob(location.hash.slice(6))));
+      objects = data.objects || [];
+      scale = data.scale || 1;
+      offsetX = data.offsetX || 0;
+      offsetY = data.offsetY || 0;
+      return true;
+    } catch (e) {}
+  }
+  return false;
 }
 
+// Инициализация
 resizeCanvas();
+
+if (tryHashLoad()) {
+  draw();
+  autoSave();
+} else {
+  // если есть сохранение — грузим молча
+  loadFromStorage(true);
+}
 </script>
 </body>
 </html>
