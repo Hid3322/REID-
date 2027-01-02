@@ -3,11 +3,23 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Редактор карт · RAID SPLIT</title>
+<title>Редактор карт · RAID SPLIT (в разработке)</title>
 <style>
   body { margin:0; font-family: sans-serif; background:#1e293b; color:#fff; overflow:hidden; }
+  #devBanner {
+    position:fixed; top:0; left:0; right:0; z-index:30;
+    background:rgba(245,158,11,0.95);
+    color:#111;
+    text-align:center;
+    font-size:12px;
+    font-weight:700;
+    padding:4px 8px;
+    letter-spacing:.5px;
+    text-transform:uppercase;
+    box-shadow:0 2px 8px rgba(0,0,0,.3);
+  }
   #toolbar {
-    position:fixed; top:0; left:0; right:0; z-index:10;
+    position:fixed; top:24px; left:0; right:0; z-index:10;
     background:#0f172a; padding:8px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;
   }
   button { padding:7px 10px; border:none; border-radius:6px; background:#3b82f6; color:#fff; cursor:pointer; font-size:13px; }
@@ -18,7 +30,7 @@
   button.del:hover { background:#b91c1c; }
   button.file { background:#10b981; }
   button.file:hover { background:#059669; }
-  #canvas { display:block; cursor:grab; touch-action:none; margin-top:42px; }
+  #canvas { display:block; cursor:grab; touch-action:none; margin-top:66px; }
   #canvas:active { cursor:grabbing; }
   #hint { position:fixed; bottom:8px; left:8px; font-size:12px; opacity:.7; pointer-events:none; max-width:90%; }
   #colorBar { display:flex; gap:4px; align-items:center; margin-right:6px; }
@@ -48,6 +60,9 @@
 </style>
 </head>
 <body>
+
+<div id="devBanner">🚧 Раздел «Карта» находится на стадии разработки 🚧</div>
+
 <div id="toolbar">
   <div id="colorBar"></div>
   <button onclick="addObject('city')">+ Город 2×2</button>
@@ -110,10 +125,9 @@ let modalObj = null;
 let downPos = null, downTime = 0, movedDuringDown = false;
 let longPressTimer = null;
 
-function resize() { canvas.width = innerWidth; canvas.height = innerHeight; draw(); }
+function resize() { canvas.width = innerWidth; canvas.height = innerHeight - 66; draw(); }
 addEventListener('resize', resize);
 
-// --- панель цвета ---
 const colorBar = document.getElementById('colorBar');
 PALETTE.forEach(c => {
   const sw = document.createElement('div');
@@ -201,4 +215,391 @@ function addObject(type) {
 
     towers.forEach((tw, i) => {
       objects.push({
-        id
+        id: Date.now() + Math.random() + i,
+        type: 'tower',
+        x: Math.round(tw.x - 1),
+        y: Math.round(tw.y - 1),
+        parentId: obj.id,
+        color: currentColor,
+        name: 'Башня замка ' + (i + 1)
+      });
+    });
+  }
+
+  draw();
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const start = screenToWorld(0, 0);
+  const end = screenToWorld(canvas.width, canvas.height);
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 1;
+
+  for (let x = Math.floor(start.x) - 1; x <= end.x + 1; x++) {
+    const p1 = worldToScreen(x, start.y - 1);
+    const p2 = worldToScreen(x, end.y + 1);
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+  }
+  for (let y = Math.floor(start.y) - 1; y <= end.y + 1; y++) {
+    const p1 = worldToScreen(start.x - 1, y);
+    const p2 = worldToScreen(end.x + 1, y);
+    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+  }
+
+  objects.forEach(o => {
+    let t;
+    if (o.type === 'tower') {
+      t = { size: 2, block: 0, color: '#f59e0b', label: 'Башня' };
+    } else {
+      t = TYPES[o.type];
+    }
+
+    if (t.block > 0) {
+      const bx = worldToScreen(o.x - t.block, o.y - t.block);
+      const bw = (t.size + t.block * 2) * CELL * scale;
+      ctx.strokeStyle = 'rgba(239,68,68,0.7)';
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 2;
+      ctx.strokeRect(bx.x, bx.y, bw, bw);
+      ctx.setLineDash([]);
+    }
+
+    const p = worldToScreen(o.x, o.y);
+    const w = t.size * CELL * scale;
+    const h = t.size * CELL * scale;
+
+    const color = o.color || t.color;
+
+    ctx.fillStyle = color;
+    ctx.globalAlpha = 0.85;
+    ctx.fillRect(p.x, p.y, w, h);
+    ctx.globalAlpha = 1;
+
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(p.x, p.y, w, h);
+
+    ctx.strokeStyle = (o === selectedObj) ? '#facc15' : '#fff';
+    ctx.lineWidth = (o === selectedObj) ? 3 : 2;
+    ctx.strokeRect(p.x, p.y, w, h);
+
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold ${Math.max(10, 12 * scale)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(o.name, p.x + w/2, p.y + h/2 + 4);
+    ctx.font = `${Math.max(8, 10 * scale)}px sans-serif`;
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillText(`${t.size}×${t.size}`, p.x + w/2, p.y + h/2 + 18);
+  });
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '14px sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`Масштаб: ${scale.toFixed(2)}`, 10, 90);
+}
+
+const modal = document.getElementById('renameModal');
+const input = document.getElementById('renameInput');
+
+function openRename(o) {
+  modalObj = o;
+  selectedObj = o;
+  input.value = o.name;
+  modal.classList.add('open');
+  setTimeout(() => { input.focus(); input.select(); }, 50);
+  draw();
+}
+function confirmRename() {
+  if (modalObj) {
+    const v = input.value.trim();
+    if (v) modalObj.name = v;
+  }
+  closeModal();
+}
+function deleteFromModal() {
+  if (modalObj) {
+    deleteObject(modalObj);
+    if (selectedObj && selectedObj.id === modalObj.id) selectedObj = null;
+  }
+  closeModal();
+}
+function deleteObject(o) {
+  if (o.type === 'castle') {
+    objects = objects.filter(x => x.parentId !== o.id);
+  }
+  objects = objects.filter(x => x.id !== o.id);
+}
+function deleteSelected() {
+  if (!selectedObj) return alert('Сначала выделите объект кликом');
+  deleteObject(selectedObj);
+  selectedObj = null;
+  draw();
+}
+function cancelRename() { closeModal(); }
+function closeModal() {
+  modal.classList.remove('open');
+  modalObj = null;
+  draw();
+}
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') confirmRename();
+  if (e.key === 'Escape') cancelRename();
+});
+modal.addEventListener('click', e => { if (e.target === modal) cancelRename(); });
+
+addEventListener('keydown', e => {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedObj && !modal.classList.contains('open')) {
+    e.preventDefault();
+    deleteObject(selectedObj);
+    selectedObj = null;
+    draw();
+  }
+});
+
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  const zoom = e.deltaY < 0 ? 1.1 : 0.9;
+  const worldBefore = screenToWorld(e.clientX, e.clientY);
+  scale *= zoom;
+  scale = Math.min(3, Math.max(0.2, scale));
+  const worldAfter = screenToWorld(e.clientX, e.clientY);
+  offsetX += (worldAfter.x - worldBefore.x) * CELL * scale;
+  offsetY += (worldAfter.y - worldBefore.y) * CELL * scale;
+  draw();
+}, { passive: false });
+
+canvas.addEventListener('mousedown', e => {
+  downPos = { x: e.clientX, y: e.clientY };
+  downTime = Date.now();
+  movedDuringDown = false;
+
+  const w = screenToWorld(e.clientX, e.clientY);
+  const hit = objects.find(o => {
+    const s = getSize(o);
+    return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
+  });
+  if (hit) {
+    draggingObj = hit;
+    selectedObj = hit;
+    dragStart = { x: w.x - hit.x, y: w.y - hit.y };
+    draw();
+  } else {
+    selectedObj = null;
+    panning = true;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    draw();
+  }
+});
+
+canvas.addEventListener('mousemove', e => {
+  if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 5) movedDuringDown = true;
+
+  if (draggingObj) {
+    const w = screenToWorld(e.clientX, e.clientY);
+    const size = getSize(draggingObj);
+    let nx = snap(w.x - dragStart.x);
+    let ny = snap(w.y - dragStart.y);
+    if (isFree(nx, ny, size, draggingObj.id)) {
+      const dx = nx - draggingObj.x;
+      const dy = ny - draggingObj.y;
+      draggingObj.x = nx;
+      draggingObj.y = ny;
+      if (draggingObj.type === 'castle') {
+        objects.forEach(o => {
+          if (o.parentId === draggingObj.id) {
+            o.x += dx;
+            o.y += dy;
+          }
+        });
+      }
+      draw();
+    }
+  } else if (panning) {
+    offsetX += e.clientX - lastMouse.x;
+    offsetY += e.clientY - lastMouse.y;
+    lastMouse = { x: e.clientX, y: e.clientY };
+    draw();
+  }
+});
+
+canvas.addEventListener('mouseup', () => {
+  if (draggingObj && !movedDuringDown && Date.now() - downTime < 500) {
+    openRename(draggingObj);
+  }
+  draggingObj = null; panning = false; downPos = null;
+});
+
+canvas.addEventListener('dblclick', e => {
+  const w = screenToWorld(e.clientX, e.clientY);
+  const hit = objects.find(o => {
+    const s = getSize(o);
+    return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
+  });
+  if (hit) openRename(hit);
+});
+
+let pinchStart = null;
+let touchStartPos = null, touchMoved = false;
+
+canvas.addEventListener('touchstart', e => {
+  if (e.touches.length === 2) {
+    pinchStart = {
+      dist: Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                       e.touches[0].clientY - e.touches[1].clientY),
+      scale
+    };
+    panning = false; draggingObj = null;
+    clearTimeout(longPressTimer);
+    return;
+  }
+  if (e.touches.length === 1) {
+    const t = e.touches[0];
+    touchStartPos = { x: t.clientX, y: t.clientY };
+    touchMoved = false;
+    const w = screenToWorld(t.clientX, t.clientY);
+    const hit = objects.find(o => {
+      const s = getSize(o);
+      return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
+    });
+    if (hit) {
+      draggingObj = hit;
+      selectedObj = hit;
+      dragStart = { x: w.x - hit.x, y: w.y - hit.y };
+      longPressTimer = setTimeout(() => { if (!touchMoved) openRename(hit); }, 700);
+      draw();
+    } else {
+      selectedObj = null;
+      panning = true;
+      lastMouse = { x: t.clientX, y: t.clientY };
+      draw();
+    }
+  }
+}, { passive: true });
+
+canvas.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (e.touches.length === 2 && pinchStart) {
+    const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
+                            e.touches[0].clientY - e.touches[1].clientY);
+    scale = pinchStart.scale * (dist / pinchStart.dist);
+    scale = Math.min(3, Math.max(0.2, scale));
+    draw();
+  } else if (e.touches.length === 1) {
+    const t = e.touches[0];
+    if (touchStartPos && Math.hypot(t.clientX - touchStartPos.x, t.clientY - touchStartPos.y) > 8) {
+      touchMoved = true;
+      clearTimeout(longPressTimer);
+    }
+    if (draggingObj) {
+      const w = screenToWorld(t.clientX, t.clientY);
+      const size = getSize(draggingObj);
+      let nx = snap(w.x - dragStart.x);
+      let ny = snap(w.y - dragStart.y);
+      if (isFree(nx, ny, size, draggingObj.id)) {
+        const dx = nx - draggingObj.x;
+        const dy = ny - draggingObj.y;
+        draggingObj.x = nx;
+        draggingObj.y = ny;
+        if (draggingObj.type === 'castle') {
+          objects.forEach(o => {
+            if (o.parentId === draggingObj.id) {
+              o.x += dx;
+              o.y += dy;
+            }
+          });
+        }
+        draw();
+      }
+    } else if (panning) {
+      offsetX += t.clientX - lastMouse.x;
+      offsetY += t.clientY - lastMouse.y;
+      lastMouse = { x: t.clientX, y: t.clientY };
+      draw();
+    }
+  }
+}, { passive: false });
+
+canvas.addEventListener('touchend', () => {
+  clearTimeout(longPressTimer);
+  draggingObj = null; panning = false; pinchStart = null;
+  touchStartPos = null; touchMoved = false;
+});
+
+function save() {
+  localStorage.setItem('cityPlanner6', JSON.stringify({ objects, scale, offsetX, offsetY }));
+  alert('Сохранено в браузере');
+}
+function load() {
+  const data = JSON.parse(localStorage.getItem('cityPlanner6') || 'null');
+  if (!data) return alert('Нет сохранений');
+  objects = data.objects;
+  scale = data.scale; offsetX = data.offsetX; offsetY = data.offsetY;
+  selectedObj = null;
+  draw();
+}
+
+function exportFile() {
+  const data = JSON.stringify({ objects, scale, offsetX, offsetY }, null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'map.json';
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importFile(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const data = JSON.parse(reader.result);
+      objects = data.objects || [];
+      scale = data.scale || 1;
+      offsetX = data.offsetX || 0;
+      offsetY = data.offsetY || 0;
+      selectedObj = null;
+      draw();
+    } catch (e) {
+      alert('Ошибка чтения файла');
+    }
+    event.target.value = '';
+  };
+  reader.readAsText(file);
+}
+
+function share() {
+  const data = JSON.stringify({ objects, scale, offsetX, offsetY });
+  const url = location.origin + location.pathname + '#data=' + btoa(encodeURIComponent(data));
+  navigator.clipboard.writeText(url).then(() => alert('Ссылка скопирована!'));
+}
+function exportImage() {
+  const link = document.createElement('a');
+  link.download = 'plan.png';
+  link.href = canvas.toDataURL();
+  link.click();
+}
+function reset() {
+  if (confirm('Сбросить всё?')) {
+    objects = [];
+    selectedObj = null;
+    scale = 1; offsetX = 0; offsetY = 0;
+    draw();
+  }
+}
+
+if (location.hash.startsWith('#data=')) {
+  try {
+    const data = JSON.parse(decodeURIComponent(atob(location.hash.slice(6))));
+    objects = data.objects; scale = data.scale; offsetX = data.offsetX; offsetY = data.offsetY;
+  } catch(e) {}
+}
+
+resize();
+</script>
+</body>
+</html>
