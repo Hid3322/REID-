@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Редактор карт · RAID SPLIT</title>
+<style>
+  body { margin:0; font-family: sans-serif; background:#1e293b; color:#fff; overflow:hidden; }
+  #toolbar {
+    position:fixed; top:0; left:0; right:0; z-index:10;
+    background:#0f172a; padding:8px; display:flex; gap:6px; flex-wrap:wrap; align-items:center;
+  }
+  button { padding:7px 10px; border:none; border-radius:6px; background:#3b82f6; color:#fff; cursor:pointer; font-size:13px; }
+  button:hover { background:#2563eb; }
+  button.castle { background:#a855f7; }
+  button.fort { background:#ef4444; }
+  button.del { background:#dc2626; }
+  button.del:hover { background:#b91c1c; }
+  button.file { background:#10b981; }
+  button.file:hover { background:#059669; }
+  #canvas { display:block; cursor:grab; touch-action:none; margin-top:42px; }
+  #canvas:active { cursor:grabbing; }
+  #hint { position:fixed; bottom:8px; left:8px; font-size:12px; opacity:.7; pointer-events:none; max-width:90%; }
+  #colorBar { display:flex; gap:4px; align-items:center; margin-right:6px; }
+  .swatch {
+    width:22px; height:22px; border-radius:50%; border:2px solid transparent;
+    cursor:pointer; box-sizing:border-box;
+  }
+  .swatch.active { border-color:#fff; transform:scale(1.1); }
+  #renameModal {
+    position:fixed; inset:0; background:rgba(0,0,0,.6);
+    display:none; align-items:center; justify-content:center; z-index:100;
+  }
+  #renameModal.open { display:flex; }
+  #renameBox {
+    background:#0f172a; padding:16px; border-radius:10px; min-width:300px;
+    box-shadow:0 8px 24px rgba(0,0,0,.5);
+  }
+  #renameBox h3 { margin:0 0 10px; font-size:16px; }
+  #renameInput {
+    width:100%; padding:8px; border-radius:6px; border:1px solid #334155;
+    background:#1e293b; color:#fff; font-size:14px; box-sizing:border-box;
+  }
+  #renameBox .row { display:flex; gap:8px; margin-top:12px; }
+  #renameBox .row button { flex:1; }
+  #renameBox .row .danger { background:#dc2626; }
+  #renameBox .row .danger:hover { background:#b91c1c; }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <div id="colorBar"></div>
+  <button onclick="addObject('city')">+ Город 2×2</button>
+  <button class="fort" onclick="addObject('fort')">+ Крепость 4×4</button>
+  <button class="castle" onclick="addObject('castle')">+ Замок 6×6 (купол 12×12)</button>
+  <button onclick="save()">Сохранить</button>
+  <button onclick="load()">Загрузить</button>
+  <button class="file" onclick="exportFile()">Экспорт файла</button>
+  <button class="file" onclick="document.getElementById('importFile').click()">Импорт файла</button>
+  <input id="importFile" type="file" accept=".json,application/json" style="display:none" onchange="importFile(event)">
+  <button onclick="share()">Поделиться</button>
+  <button onclick="exportImage()">Скриншот</button>
+  <button class="del" onclick="deleteSelected()">Удалить</button>
+  <button onclick="reset()">Сброс</button>
+</div>
+<canvas id="canvas"></canvas>
+<div id="hint">Клик — выделить/переименовать · Delete — удалить · Тянуть — переместить · Колесо/пинч — зум · Тянуть фон — панорама</div>
+
+<div id="renameModal">
+  <div id="renameBox">
+    <h3>Объект</h3>
+    <input id="renameInput" maxlength="40" placeholder="Название" />
+    <div class="row">
+      <button onclick="confirmRename()">OK</button>
+      <button class="danger" onclick="deleteFromModal()">Удалить</button>
+      <button onclick="cancelRename()">Отмена</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+const CELL = 50;
+
+const PALETTE = [
+  '#3b82f6', '#ef4444', '#10b981', '#f59e0b',
+  '#a855f7', '#ec4899', '#06b6d4', '#eab308'
+];
+
+let currentColor = PALETTE[0];
+
+const TYPES = {
+  city:   { size: 2, block: 0, color: '#3b82f6', label: 'Город' },
+  fort:   { size: 4, block: 0, color: '#ef4444', label: 'Крепость' },
+  castle: { size: 6, block: 3, color: '#a855f7', label: 'Замок' }
+};
+
+let scale = 1;
+let offsetX = 0, offsetY = 0;
+let objects = [];
+let draggingObj = null;
+let dragStart = null;
+let panning = false;
+let lastMouse = {x:0,y:0};
+let selectedObj = null;
+let modalObj = null;
+
+let downPos = null, downTime = 0, movedDuringDown = false;
+let longPressTimer = null;
+
+function resize() { canvas.width = innerWidth; canvas.height = innerHeight; draw(); }
+addEventListener('resize', resize);
+
+// --- панель цвета ---
+const colorBar = document.getElementById('colorBar');
+PALETTE.forEach(c => {
+  const sw = document.createElement('div');
+  sw.className = 'swatch';
+  sw.style.background = c;
+  sw.onclick = () => { currentColor = c; updateColorBar(); };
+  colorBar.appendChild(sw);
+});
+function updateColorBar() {
+  [...colorBar.children].forEach((sw, i) => {
+    sw.classList.toggle('active', PALETTE[i] === currentColor);
+  });
+}
+updateColorBar();
+
+function worldToScreen(wx, wy) {
+  return { x: wx * CELL * scale + offsetX, y: wy * CELL * scale + offsetY };
+}
+function screenToWorld(sx, sy) {
+  return { x: (sx - offsetX) / (CELL * scale), y: (sy - offsetY) / (CELL * scale) };
+}
+function getSize(obj) {
+  if (obj.type === 'tower') return 2;
+  return TYPES[obj.type].size;
+}
+function snap(v) { return Math.round(v); }
+
+function isFree(nx, ny, size, ignoreId = null) {
+  for (const o of objects) {
+    if (o.id === ignoreId) continue;
+    const s = getSize(o);
+    const b = (o.type === 'tower') ? 0 : TYPES[o.type].block;
+
+    const bx1 = o.x - b, by1 = o.y - b;
+    const bx2 = o.x + s + b, by2 = o.y + s + b;
+
+    const overlap = !(nx + size <= bx1 || nx >= bx2 ||
+                      ny + size <= by1 || ny >= by2);
+    if (overlap) return false;
+  }
+  return true;
+}
+
+function findFreeSpot(cx, cy, size) {
+  for (let r = 0; r < 80; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const nx = cx + dx;
+        const ny = cy + dy;
+        if (isFree(nx, ny, size)) return { x: nx, y: ny };
+      }
+    }
+  }
+  return { x: cx, y: cy };
+}
+
+function addObject(type) {
+  const t = TYPES[type];
+  const center = screenToWorld(canvas.width / 2, canvas.height / 2);
+  const nx = snap(center.x);
+  const ny = snap(center.y);
+  const spot = findFreeSpot(nx, ny, t.size);
+  const id = Date.now() + Math.random();
+
+  const obj = {
+    id, type,
+    x: spot.x, y: spot.y,
+    color: currentColor,
+    name: t.label + ' ' + (objects.filter(o=>o.type===type).length + 1)
+  };
+  objects.push(obj);
+
+  if (type === 'castle') {
+    const cx = spot.x + t.size / 2;
+    const cy = spot.y + t.size / 2;
+    const d = t.size / 2 + t.block - 1;
+
+    const towers = [
+      { x: cx - d, y: cy - d },
+      { x: cx + d, y: cy - d },
+      { x: cx - d, y: cy + d },
+      { x: cx + d, y: cy + d }
+    ];
+
+    towers.forEach((tw, i) => {
+      objects.push({
+        id
