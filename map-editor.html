@@ -8,7 +8,7 @@
   html, body { height:100%; }
   body {
     margin:0; padding:0;
-    font-family: sans-serif;
+    font-family: "PT Sans", Arial, sans-serif;
     background:#1e293b;
     color:#fff;
     overflow:hidden;
@@ -112,13 +112,11 @@
   <button class="fort" onclick="addObject('fort')">+ Крепость 4×4</button>
   <button class="castle" onclick="addObject('castle')">+ Замок 6×6 (купол 12×12)</button>
   <button class="mode" id="btnMode" onclick="toggleMode()">Режим: Изометрия</button>
-  <button onclick="save()">Сохранить</button>
-  <button onclick="load()">Загрузить</button>
   <button class="file" onclick="exportFile()">Экспорт файла</button>
   <button class="file" onclick="document.getElementById('importFile').click()">Импорт файла</button>
   <input id="importFile" type="file" accept=".json,application/json" style="display:none" onchange="importFile(event)">
   <button onclick="share()">Поделиться</button>
-  <button onclick="exportImage()">Скриншот</button>
+  <button class="file" onclick="exportImage()">Скриншот</button>
   <button class="del" onclick="deleteSelected()">Удалить</button>
   <button onclick="reset()">Сброс</button>
 </div>
@@ -163,7 +161,7 @@ const TYPES = {
 
 const STORAGE_KEY = 'cityPlanner6';
 
-let isoMode = true; // true = изометрия, false = прямая сетка
+let isoMode = true;
 let scale = 1, offsetX = 0, offsetY = 0;
 let objects = [];
 let draggingObj = null, dragStart = null, panning = false, lastMouse = {x:0,y:0};
@@ -246,7 +244,6 @@ function toggleMode() {
   autoSave();
 }
 
-// --- Преобразование координат (изометрия или прямая сетка) ---
 function worldToScreen(wx, wy) {
   const cx = canvas.clientWidth / 2;
   const cy = canvas.clientHeight / 2;
@@ -287,9 +284,16 @@ function screenToWorld(sx, sy) {
 function getSize(o) { return o.type === 'tower' ? 2 : TYPES[o.type].size; }
 function snap(v) { return Math.round(v); }
 
-function isFree(nx, ny, size, ignoreId = null) {
+function hitTest(w) {
+  return objects.find(o => {
+    const s = getSize(o);
+    return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
+  });
+}
+
+function isFree(nx, ny, size, ignoreIds = []) {
   for (const o of objects) {
-    if (o.id === ignoreId) continue;
+    if (ignoreIds.includes(o.id)) continue;
     const s = getSize(o);
     const b = (o.type === 'tower') ? 0 : TYPES[o.type].block;
     const bx1 = o.x - b, by1 = o.y - b;
@@ -300,13 +304,37 @@ function isFree(nx, ny, size, ignoreId = null) {
   return true;
 }
 
-function findFreeSpot(cx, cy, size) {
+function zoneFree(nx, ny, size, block, ignoreIds = []) {
+  const zx1 = nx - block, zy1 = ny - block;
+  const zx2 = nx + size + block, zy2 = ny + size + block;
+  for (const o of objects) {
+    if (ignoreIds.includes(o.id)) continue;
+    const s = getSize(o);
+    const overlap = !(o.x + s <= zx1 || o.x >= zx2 || o.y + s <= zy1 || o.y >= zy2);
+    if (overlap) return false;
+  }
+  return true;
+}
+
+function dragIgnoreIds(o) {
+  const ids = [o.id];
+  if (o.type === 'castle') {
+    objects.forEach(t => { if (t.parentId === o.id) ids.push(t.id); });
+  } else if (o.parentId) {
+    ids.push(o.parentId);
+    objects.forEach(t => { if (t.parentId === o.parentId) ids.push(t.id); });
+  }
+  return ids;
+}
+
+function findFreeSpot(cx, cy, size, block = 0) {
   for (let r = 0; r < 80; r++) {
     for (let dx = -r; dx <= r; dx++) {
       for (let dy = -r; dy <= r; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const nx = cx + dx, ny = cy + dy;
-        if (isFree(nx, ny, size)) return { x: nx, y: ny };
+        const free = block > 0 ? zoneFree(nx, ny, size, block) : isFree(nx, ny, size);
+        if (free) return { x: nx, y: ny };
       }
     }
   }
@@ -318,7 +346,7 @@ function addObject(type) {
   const rect = wrap.getBoundingClientRect();
   const center = screenToWorld(rect.width / 2, rect.height / 2);
   const nx = snap(center.x), ny = snap(center.y);
-  const spot = findFreeSpot(nx, ny, t.size);
+  const spot = findFreeSpot(nx, ny, t.size, t.block);
   const id = Date.now() + Math.random();
 
   const obj = {
@@ -333,9 +361,6 @@ function addObject(type) {
     const cy = spot.y + t.size / 2;
     const d = t.size / 2 + t.block - 1;
 
-    // В изометрии: север = верхний левый угол, юг = нижний правый,
-    // запад = нижний левый, восток = верхний правый.
-    // Координаты в клетках: x растёт вправо-вниз, y растёт влево-вниз.
     const towerSpecs = [
       { dx: -d, dy: -d, name: 'Северная' },
       { dx:  d, dy:  d, name: 'Южная' },
@@ -359,15 +384,13 @@ function addObject(type) {
   autoSave();
 }
 
-function draw() {
-  const w = canvas.clientWidth;
-  const h = canvas.clientHeight;
-  ctx.clearRect(0, 0, w, h);
+function draw(c = ctx, w = canvas.clientWidth, h = canvas.clientHeight, showInfo = true) {
+  c.clearRect(0, 0, w, h);
 
   const start = screenToWorld(0, 0);
   const end = screenToWorld(w, h);
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 1;
+  c.strokeStyle = '#334155';
+  c.lineWidth = 1;
 
   const minX = Math.floor(Math.min(start.x, end.x)) - 4;
   const maxX = Math.ceil(Math.max(start.x, end.x)) + 4;
@@ -377,12 +400,12 @@ function draw() {
   for (let x = minX; x <= maxX; x++) {
     const p1 = worldToScreen(x, minY);
     const p2 = worldToScreen(x, maxY);
-    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    c.beginPath(); c.moveTo(p1.x, p1.y); c.lineTo(p2.x, p2.y); c.stroke();
   }
   for (let y = minY; y <= maxY; y++) {
     const p1 = worldToScreen(minX, y);
     const p2 = worldToScreen(maxX, y);
-    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    c.beginPath(); c.moveTo(p1.x, p1.y); c.lineTo(p2.x, p2.y); c.stroke();
   }
 
   objects.forEach(o => {
@@ -408,52 +431,77 @@ function draw() {
         { x: o.x - t.block, y: o.y + oh + t.block }
       ].map(pt => worldToScreen(pt.x, pt.y));
 
-      ctx.strokeStyle = 'rgba(239,68,68,0.7)';
-      ctx.setLineDash([6, 4]);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(bcorners[0].x, bcorners[0].y);
-      for (let i = 1; i < bcorners.length; i++) ctx.lineTo(bcorners[i].x, bcorners[i].y);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.setLineDash([]);
+      c.strokeStyle = 'rgba(239,68,68,0.7)';
+      c.setLineDash([6, 4]);
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(bcorners[0].x, bcorners[0].y);
+      for (let i = 1; i < bcorners.length; i++) c.lineTo(bcorners[i].x, bcorners[i].y);
+      c.closePath();
+      c.stroke();
+      c.setLineDash([]);
     }
 
     const color = o.color || t.color;
 
-    ctx.fillStyle = color;
-    ctx.globalAlpha = 0.85;
-    ctx.beginPath();
-    ctx.moveTo(corners[0].x, corners[0].y);
-    for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.globalAlpha = 1;
+    c.fillStyle = color;
+    c.globalAlpha = 0.85;
+    c.beginPath();
+    c.moveTo(corners[0].x, corners[0].y);
+    for (let i = 1; i < corners.length; i++) c.lineTo(corners[i].x, corners[i].y);
+    c.closePath();
+    c.fill();
+    c.globalAlpha = 1;
 
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 4;
-    ctx.stroke();
+    c.strokeStyle = color;
+    c.lineWidth = 4;
+    c.stroke();
 
-    ctx.strokeStyle = (o === selectedObj) ? '#facc15' : '#fff';
-    ctx.lineWidth = (o === selectedObj) ? 3 : 2;
-    ctx.stroke();
+    c.strokeStyle = (o === selectedObj) ? '#facc15' : '#fff';
+    c.lineWidth = (o === selectedObj) ? 3 : 2;
+    c.stroke();
 
     const centerWorld = { x: o.x + ow / 2, y: o.y + oh / 2 };
     const cp = worldToScreen(centerWorld.x, centerWorld.y);
 
-    ctx.fillStyle = '#fff';
-    ctx.font = `bold ${Math.max(10, 12 * scale)}px sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText(o.name, cp.x, cp.y + 4);
-    ctx.font = `${Math.max(8, 10 * scale)}px sans-serif`;
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(`${t.size}×${t.size}`, cp.x, cp.y + 18);
+    c.fillStyle = '#fff';
+    c.font = `bold ${Math.max(10, 12 * scale)}px sans-serif`;
+    c.textAlign = 'center';
+    c.fillText(o.name, cp.x, cp.y + 4);
+    c.font = `${Math.max(8, 10 * scale)}px sans-serif`;
+    c.fillStyle = '#e2e8f0';
+    c.fillText(`${t.size}×${t.size}`, cp.x, cp.y + 18);
   });
 
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = '14px sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`Масштаб: ${scale.toFixed(2)} · ${isoMode ? 'Изометрия' : 'Прямая'}`, 10, 20);
+  if (showInfo) {
+    c.fillStyle = '#94a3b8';
+    c.font = '14px sans-serif';
+    c.textAlign = 'left';
+    c.fillText(`Масштаб: ${scale.toFixed(2)} · ${isoMode ? 'Изометрия' : 'Прямая'}`, 10, 20);
+  }
+}
+
+function exportImage() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+
+  const off = document.createElement('canvas');
+  off.width = Math.max(1, Math.floor(w * dpr));
+  off.height = Math.max(1, Math.floor(h * dpr));
+  const octx = off.getContext('2d');
+
+  octx.fillStyle = '#1e293b';
+  octx.fillRect(0, 0, off.width, off.height);
+  octx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  draw(octx, w, h, false);
+
+  const ts = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const link = document.createElement('a');
+  link.download = 'map_' + ts.getFullYear() + pad(ts.getMonth() + 1) + pad(ts.getDate()) + '_' + pad(ts.getHours()) + pad(ts.getMinutes()) + '.png';
+  link.href = off.toDataURL('image/png');
+  link.click();
 }
 
 const modal = document.getElementById('renameModal');
@@ -536,6 +584,30 @@ function canvasXY(e) {
   return { x: e.clientX - rect.left, y: e.clientY - rect.top };
 }
 
+function applyDrag(p) {
+  const w = screenToWorld(p.x, p.y);
+  const size = getSize(draggingObj);
+  const nx = snap(w.x - dragStart.x);
+  const ny = snap(w.y - dragStart.y);
+  const dx = nx - draggingObj.x, dy = ny - draggingObj.y;
+  const ignore = dragIgnoreIds(draggingObj);
+
+  let ok = isFree(nx, ny, size, ignore);
+  if (ok && draggingObj.type === 'castle') {
+    ok = objects.every(o => {
+      if (o.parentId !== draggingObj.id) return true;
+      return isFree(o.x + dx, o.y + dy, 2, ignore);
+    });
+  }
+  if (!ok) return;
+
+  draggingObj.x = nx; draggingObj.y = ny;
+  if (draggingObj.type === 'castle') {
+    objects.forEach(o => { if (o.parentId === draggingObj.id) { o.x += dx; o.y += dy; } });
+  }
+  draw();
+}
+
 canvas.addEventListener('mousedown', e => {
   const p = canvasXY(e);
   downPos = { x: p.x, y: p.y };
@@ -543,10 +615,7 @@ canvas.addEventListener('mousedown', e => {
   movedDuringDown = false;
 
   const w = screenToWorld(p.x, p.y);
-  const hit = objects.find(o => {
-    const s = getSize(o);
-    return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
-  });
+  const hit = hitTest(w);
   if (hit) {
     draggingObj = hit; selectedObj = hit;
     dragStart = { x: w.x - hit.x, y: w.y - hit.y };
@@ -563,18 +632,7 @@ canvas.addEventListener('mousemove', e => {
   if (downPos && Math.hypot(p.x - downPos.x, p.y - downPos.y) > 5) movedDuringDown = true;
 
   if (draggingObj) {
-    const w = screenToWorld(p.x, p.y);
-    const size = getSize(draggingObj);
-    const nx = snap(w.x - dragStart.x);
-    const ny = snap(w.y - dragStart.y);
-    if (isFree(nx, ny, size, draggingObj.id)) {
-      const dx = nx - draggingObj.x, dy = ny - draggingObj.y;
-      draggingObj.x = nx; draggingObj.y = ny;
-      if (draggingObj.type === 'castle') {
-        objects.forEach(o => { if (o.parentId === draggingObj.id) { o.x += dx; o.y += dy; } });
-      }
-      draw();
-    }
+    applyDrag(p);
   } else if (panning) {
     offsetX += p.x - lastMouse.x;
     offsetY += p.y - lastMouse.y;
@@ -592,10 +650,7 @@ canvas.addEventListener('mouseup', () => {
 canvas.addEventListener('dblclick', e => {
   const p = canvasXY(e);
   const w = screenToWorld(p.x, p.y);
-  const hit = objects.find(o => {
-    const s = getSize(o);
-    return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
-  });
+  const hit = hitTest(w);
   if (hit) openRename(hit);
 });
 
@@ -618,10 +673,7 @@ canvas.addEventListener('touchstart', e => {
     touchStartPos = { x: p.x, y: p.y };
     touchMoved = false;
     const w = screenToWorld(p.x, p.y);
-    const hit = objects.find(o => {
-      const s = getSize(o);
-      return w.x >= o.x && w.x < o.x + s && w.y >= o.y && w.y < o.y + s;
-    });
+    const hit = hitTest(w);
     if (hit) {
       draggingObj = hit; selectedObj = hit;
       dragStart = { x: w.x - hit.x, y: w.y - hit.y };
@@ -640,8 +692,15 @@ canvas.addEventListener('touchmove', e => {
   if (e.touches.length === 2 && pinchStart) {
     const dist = Math.hypot(e.touches[0].clientX - e.touches[1].clientX,
                             e.touches[0].clientY - e.touches[1].clientY);
+    const rect = canvas.getBoundingClientRect();
+    const mx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - rect.left;
+    const my = (e.touches[0].clientY + e.touches[1].clientY) / 2 - rect.top;
+    const before = screenToWorld(mx, my);
     scale = pinchStart.scale * (dist / pinchStart.dist);
     scale = Math.min(3, Math.max(0.2, scale));
+    const after = screenToWorld(mx, my);
+    offsetX += (after.x - before.x) * CELL * scale;
+    offsetY += (after.y - before.y) * CELL * scale;
     draw();
   } else if (e.touches.length === 1) {
     const t = e.touches[0];
@@ -651,18 +710,7 @@ canvas.addEventListener('touchmove', e => {
       clearTimeout(longPressTimer);
     }
     if (draggingObj) {
-      const w = screenToWorld(p.x, p.y);
-      const size = getSize(draggingObj);
-      const nx = snap(w.x - dragStart.x);
-      const ny = snap(w.y - dragStart.y);
-      if (isFree(nx, ny, size, draggingObj.id)) {
-        const dx = nx - draggingObj.x, dy = ny - draggingObj.y;
-        draggingObj.x = nx; draggingObj.y = ny;
-        if (draggingObj.type === 'castle') {
-          objects.forEach(o => { if (o.parentId === draggingObj.id) { o.x += dx; o.y += dy; } });
-        }
-        draw();
-      }
+      applyDrag(p);
     } else if (panning) {
       offsetX += p.x - lastMouse.x;
       offsetY += p.y - lastMouse.y;
@@ -678,19 +726,6 @@ canvas.addEventListener('touchend', () => {
   draggingObj = null; panning = false; pinchStart = null;
   touchStartPos = null; touchMoved = false;
 });
-
-function save() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY, isoMode }));
-    showToast();
-    alert('Сохранено в браузере');
-  } catch (e) {
-    alert('Не удалось сохранить');
-  }
-}
-function load() {
-  if (!loadFromStorage(false)) alert('Нет сохранений');
-}
 
 function exportFile() {
   const data = JSON.stringify({ objects, scale, offsetX, offsetY, isoMode }, null, 2);
@@ -724,18 +759,20 @@ function importFile(event) {
 function share() {
   const data = JSON.stringify({ objects, scale, offsetX, offsetY, isoMode });
   const url = location.origin + location.pathname + '#data=' + btoa(encodeURIComponent(data));
-  navigator.clipboard.writeText(url).then(() => alert('Ссылка скопирована!'));
+  const fallback = () => prompt('Скопируйте ссылку вручную:', url);
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(url).then(() => alert('Ссылка скопирована!')).catch(fallback);
+  } else {
+    fallback();
+  }
 }
-function exportImage() {
-  const link = document.createElement('a');
-  link.download = 'plan.png';
-  link.href = canvas.toDataURL();
-  link.click();
-}
+
 function reset() {
   if (confirm('Сбросить всё?')) {
     objects = []; selectedObj = null;
     scale = 1; offsetX = 0; offsetY = 0;
+    isoMode = true;
+    updateModeButton();
     try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
     draw();
   }
@@ -750,6 +787,7 @@ function tryHashLoad() {
       offsetX = data.offsetX || 0;
       offsetY = data.offsetY || 0;
       isoMode = (typeof data.isoMode === 'boolean') ? data.isoMode : true;
+      history.replaceState(null, '', location.pathname + location.search);
       return true;
     } catch (e) {}
   }
