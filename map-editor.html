@@ -44,6 +44,8 @@
   button.del:hover { background:#b91c1c; }
   button.file { background:#10b981; }
   button.file:hover { background:#059669; }
+  button.mode { background:#f59e0b; color:#111; font-weight:700; }
+  button.mode:hover { background:#d97706; }
 
   #canvasWrap {
     flex:1 1 auto;
@@ -109,6 +111,7 @@
   <button onclick="addObject('city')">+ Город 2×2</button>
   <button class="fort" onclick="addObject('fort')">+ Крепость 4×4</button>
   <button class="castle" onclick="addObject('castle')">+ Замок 6×6 (купол 12×12)</button>
+  <button class="mode" id="btnMode" onclick="toggleMode()">Режим: Изометрия</button>
   <button onclick="save()">Сохранить</button>
   <button onclick="load()">Загрузить</button>
   <button class="file" onclick="exportFile()">Экспорт файла</button>
@@ -146,6 +149,9 @@ const wrap = document.getElementById('canvasWrap');
 const toast = document.getElementById('savedToast');
 
 const CELL = 50;
+const ISO_DEG = 45;
+const ISO_SCALE_Y = 0.55;
+
 const PALETTE = ['#3b82f6','#ef4444','#10b981','#f59e0b','#a855f7','#ec4899','#06b6d4','#eab308'];
 let currentColor = PALETTE[0];
 
@@ -157,6 +163,7 @@ const TYPES = {
 
 const STORAGE_KEY = 'cityPlanner6';
 
+let isoMode = true; // true = изометрия, false = прямая сетка
 let scale = 1, offsetX = 0, offsetY = 0;
 let objects = [];
 let draggingObj = null, dragStart = null, panning = false, lastMouse = {x:0,y:0};
@@ -171,12 +178,11 @@ function showToast() {
   toast._t = setTimeout(() => toast.classList.remove('show'), 1200);
 }
 
-// Автосохранение с задержкой, чтобы не дёргать localStorage на каждый пиксель
 function autoSave() {
   if (saveTimer) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY, isoMode }));
       showToast();
     } catch (e) {}
   }, 300);
@@ -191,7 +197,9 @@ function loadFromStorage(silent) {
     scale = data.scale || 1;
     offsetX = data.offsetX || 0;
     offsetY = data.offsetY || 0;
+    isoMode = (typeof data.isoMode === 'boolean') ? data.isoMode : true;
     selectedObj = null;
+    updateModeButton();
     draw();
     if (!silent) alert('Загружено из сохранения');
     return true;
@@ -226,12 +234,56 @@ function updateColorBar() {
 }
 updateColorBar();
 
+function updateModeButton() {
+  const btn = document.getElementById('btnMode');
+  if (btn) btn.textContent = isoMode ? 'Режим: Изометрия' : 'Режим: Прямая';
+}
+
+function toggleMode() {
+  isoMode = !isoMode;
+  updateModeButton();
+  draw();
+  autoSave();
+}
+
+// --- Преобразование координат (изометрия или прямая сетка) ---
 function worldToScreen(wx, wy) {
-  return { x: wx * CELL * scale + offsetX, y: wy * CELL * scale + offsetY };
+  const cx = canvas.clientWidth / 2;
+  const cy = canvas.clientHeight / 2;
+  const dx = wx * CELL * scale;
+  const dy = wy * CELL * scale;
+
+  if (isoMode) {
+    const rad = ISO_DEG * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const rx = dx * cos - dy * sin;
+    const ry = (dx * sin + dy * cos) * ISO_SCALE_Y;
+    return { x: rx + cx + offsetX, y: ry + cy + offsetY };
+  } else {
+    return { x: dx + cx + offsetX, y: dy + cy + offsetY };
+  }
 }
+
 function screenToWorld(sx, sy) {
-  return { x: (sx - offsetX) / (CELL * scale), y: (sy - offsetY) / (CELL * scale) };
+  const cx = canvas.clientWidth / 2;
+  const cy = canvas.clientHeight / 2;
+  const rx = sx - cx - offsetX;
+  const ry = sy - cy - offsetY;
+
+  if (isoMode) {
+    const rad = ISO_DEG * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const dyScaled = ry / ISO_SCALE_Y;
+    const dx = rx * cos + dyScaled * sin;
+    const dy = -rx * sin + dyScaled * cos;
+    return { x: dx / (CELL * scale), y: dy / (CELL * scale) };
+  } else {
+    return { x: rx / (CELL * scale), y: ry / (CELL * scale) };
+  }
 }
+
 function getSize(o) { return o.type === 'tower' ? 2 : TYPES[o.type].size; }
 function snap(v) { return Math.round(v); }
 
@@ -280,19 +332,26 @@ function addObject(type) {
     const cx = spot.x + t.size / 2;
     const cy = spot.y + t.size / 2;
     const d = t.size / 2 + t.block - 1;
-    [
-      { x: cx - d, y: cy - d },
-      { x: cx + d, y: cy - d },
-      { x: cx - d, y: cy + d },
-      { x: cx + d, y: cy + d }
-    ].forEach((tw, i) => {
+
+    // В изометрии: север = верхний левый угол, юг = нижний правый,
+    // запад = нижний левый, восток = верхний правый.
+    // Координаты в клетках: x растёт вправо-вниз, y растёт влево-вниз.
+    const towerSpecs = [
+      { dx: -d, dy: -d, name: 'Северная' },
+      { dx:  d, dy:  d, name: 'Южная' },
+      { dx: -d, dy:  d, name: 'Западная' },
+      { dx:  d, dy: -d, name: 'Восточная' }
+    ];
+
+    towerSpecs.forEach((spec, i) => {
       objects.push({
         id: Date.now() + Math.random() + i,
         type: 'tower',
-        x: Math.round(tw.x - 1), y: Math.round(tw.y - 1),
+        x: Math.round(cx + spec.dx - 1),
+        y: Math.round(cy + spec.dy - 1),
         parentId: obj.id,
         color: currentColor,
-        name: 'Башня замка ' + (i + 1)
+        name: spec.name
       });
     });
   }
@@ -310,14 +369,19 @@ function draw() {
   ctx.strokeStyle = '#334155';
   ctx.lineWidth = 1;
 
-  for (let x = Math.floor(start.x) - 1; x <= end.x + 1; x++) {
-    const p1 = worldToScreen(x, start.y - 1);
-    const p2 = worldToScreen(x, end.y + 1);
+  const minX = Math.floor(Math.min(start.x, end.x)) - 4;
+  const maxX = Math.ceil(Math.max(start.x, end.x)) + 4;
+  const minY = Math.floor(Math.min(start.y, end.y)) - 4;
+  const maxY = Math.ceil(Math.max(start.y, end.y)) + 4;
+
+  for (let x = minX; x <= maxX; x++) {
+    const p1 = worldToScreen(x, minY);
+    const p2 = worldToScreen(x, maxY);
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
   }
-  for (let y = Math.floor(start.y) - 1; y <= end.y + 1; y++) {
-    const p1 = worldToScreen(start.x - 1, y);
-    const p2 = worldToScreen(end.x + 1, y);
+  for (let y = minY; y <= maxY; y++) {
+    const p1 = worldToScreen(minX, y);
+    const p2 = worldToScreen(maxX, y);
     ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
   }
 
@@ -326,47 +390,70 @@ function draw() {
       ? { size: 2, block: 0, color: '#f59e0b', label: 'Башня' }
       : TYPES[o.type];
 
+    const ow = t.size;
+    const oh = t.size;
+
+    const corners = [
+      { x: o.x, y: o.y },
+      { x: o.x + ow, y: o.y },
+      { x: o.x + ow, y: o.y + oh },
+      { x: o.x, y: o.y + oh }
+    ].map(pt => worldToScreen(pt.x, pt.y));
+
     if (t.block > 0) {
-      const bx = worldToScreen(o.x - t.block, o.y - t.block);
-      const bw = (t.size + t.block * 2) * CELL * scale;
+      const bcorners = [
+        { x: o.x - t.block, y: o.y - t.block },
+        { x: o.x + ow + t.block, y: o.y - t.block },
+        { x: o.x + ow + t.block, y: o.y + oh + t.block },
+        { x: o.x - t.block, y: o.y + oh + t.block }
+      ].map(pt => worldToScreen(pt.x, pt.y));
+
       ctx.strokeStyle = 'rgba(239,68,68,0.7)';
       ctx.setLineDash([6, 4]);
       ctx.lineWidth = 2;
-      ctx.strokeRect(bx.x, bx.y, bw, bw);
+      ctx.beginPath();
+      ctx.moveTo(bcorners[0].x, bcorners[0].y);
+      for (let i = 1; i < bcorners.length; i++) ctx.lineTo(bcorners[i].x, bcorners[i].y);
+      ctx.closePath();
+      ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    const p = worldToScreen(o.x, o.y);
-    const cw = t.size * CELL * scale;
-    const ch = t.size * CELL * scale;
     const color = o.color || t.color;
 
     ctx.fillStyle = color;
     ctx.globalAlpha = 0.85;
-    ctx.fillRect(p.x, p.y, cw, ch);
+    ctx.beginPath();
+    ctx.moveTo(corners[0].x, corners[0].y);
+    for (let i = 1; i < corners.length; i++) ctx.lineTo(corners[i].x, corners[i].y);
+    ctx.closePath();
+    ctx.fill();
     ctx.globalAlpha = 1;
 
     ctx.strokeStyle = color;
     ctx.lineWidth = 4;
-    ctx.strokeRect(p.x, p.y, cw, ch);
+    ctx.stroke();
 
     ctx.strokeStyle = (o === selectedObj) ? '#facc15' : '#fff';
     ctx.lineWidth = (o === selectedObj) ? 3 : 2;
-    ctx.strokeRect(p.x, p.y, cw, ch);
+    ctx.stroke();
+
+    const centerWorld = { x: o.x + ow / 2, y: o.y + oh / 2 };
+    const cp = worldToScreen(centerWorld.x, centerWorld.y);
 
     ctx.fillStyle = '#fff';
     ctx.font = `bold ${Math.max(10, 12 * scale)}px sans-serif`;
     ctx.textAlign = 'center';
-    ctx.fillText(o.name, p.x + cw/2, p.y + ch/2 + 4);
+    ctx.fillText(o.name, cp.x, cp.y + 4);
     ctx.font = `${Math.max(8, 10 * scale)}px sans-serif`;
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillText(`${t.size}×${t.size}`, p.x + cw/2, p.y + ch/2 + 18);
+    ctx.fillText(`${t.size}×${t.size}`, cp.x, cp.y + 18);
   });
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '14px sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`Масштаб: ${scale.toFixed(2)}`, 10, 20);
+  ctx.fillText(`Масштаб: ${scale.toFixed(2)} · ${isoMode ? 'Изометрия' : 'Прямая'}`, 10, 20);
 }
 
 const modal = document.getElementById('renameModal');
@@ -594,7 +681,7 @@ canvas.addEventListener('touchend', () => {
 
 function save() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ objects, scale, offsetX, offsetY, isoMode }));
     showToast();
     alert('Сохранено в браузере');
   } catch (e) {
@@ -606,7 +693,7 @@ function load() {
 }
 
 function exportFile() {
-  const data = JSON.stringify({ objects, scale, offsetX, offsetY }, null, 2);
+  const data = JSON.stringify({ objects, scale, offsetX, offsetY, isoMode }, null, 2);
   const blob = new Blob([data], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -623,7 +710,9 @@ function importFile(event) {
       const data = JSON.parse(reader.result);
       objects = data.objects || [];
       scale = data.scale || 1; offsetX = data.offsetX || 0; offsetY = data.offsetY || 0;
+      isoMode = (typeof data.isoMode === 'boolean') ? data.isoMode : true;
       selectedObj = null;
+      updateModeButton();
       draw();
       autoSave();
     } catch (e) { alert('Ошибка чтения файла'); }
@@ -633,7 +722,7 @@ function importFile(event) {
 }
 
 function share() {
-  const data = JSON.stringify({ objects, scale, offsetX, offsetY });
+  const data = JSON.stringify({ objects, scale, offsetX, offsetY, isoMode });
   const url = location.origin + location.pathname + '#data=' + btoa(encodeURIComponent(data));
   navigator.clipboard.writeText(url).then(() => alert('Ссылка скопирована!'));
 }
@@ -652,7 +741,6 @@ function reset() {
   }
 }
 
-// Загрузка из ссылки-шаринга, если есть
 function tryHashLoad() {
   if (location.hash.startsWith('#data=')) {
     try {
@@ -661,20 +749,21 @@ function tryHashLoad() {
       scale = data.scale || 1;
       offsetX = data.offsetX || 0;
       offsetY = data.offsetY || 0;
+      isoMode = (typeof data.isoMode === 'boolean') ? data.isoMode : true;
       return true;
     } catch (e) {}
   }
   return false;
 }
 
-// Инициализация
+updateModeButton();
 resizeCanvas();
 
 if (tryHashLoad()) {
+  updateModeButton();
   draw();
   autoSave();
 } else {
-  // если есть сохранение — грузим молча
   loadFromStorage(true);
 }
 </script>
